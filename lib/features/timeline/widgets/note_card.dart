@@ -512,7 +512,7 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
   Widget _buildChannelLabel(BuildContext context, ChannelModel channel) {
     final theme = Theme.of(context);
     final color =
-        channelColorFromHex(channel.color) ?? theme.colorScheme.secondary;
+        colorFromHex(channel.color) ?? theme.colorScheme.secondary;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Row(

@@ -95,7 +95,7 @@ class _ChannelTile extends StatelessWidget {
     final isArchived = channel.isArchived;
 
     final channelColor =
-        channelColorFromHex(channel.color ?? '#888888') ??
+        colorFromHex(channel.color ?? '#888888') ??
         Theme.of(context).colorScheme.primary;
 
     return ListTile(

@@ -303,7 +303,7 @@ class _InfoTabState extends ConsumerState<_InfoTab> {
     final isFavorited = ch.isFavorited;
 
     final channelColor =
-        channelColorFromHex(ch.color ?? '#888888') ??
+        colorFromHex(ch.color ?? '#888888') ??
         Theme.of(context).colorScheme.primary;
 
     return SingleChildScrollView(

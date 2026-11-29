@@ -10,6 +10,7 @@ import '../../core/errors/api_error_message.dart';
 import '../../shared/widgets/mfm_content.dart';
 import '../../data/models/user_model.dart';
 import '../../data/models/user_field_model.dart';
+import '../../data/models/user_role_model.dart';
 import '../../data/models/note_model.dart';
 import '../../data/models/drive_file_model.dart';
 import '../../shared/widgets/image_viewer_screen.dart';
@@ -29,6 +30,7 @@ import '../../shared/widgets/user_name_text.dart';
 import '../../shared/providers/paged_notifier.dart';
 import '../../shared/providers/custom_emoji_provider.dart';
 import '../../shared/providers/settings_provider.dart';
+import '../../shared/utils/color_utils.dart';
 import '../../shared/utils/emoji_utils.dart';
 import '../../shared/utils/mention_navigation.dart';
 
@@ -1120,6 +1122,17 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody>
                             ],
                           ],
                         ),
+                        if (user.roles.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final role in user.roles)
+                                _RoleChip(role: role),
+                            ],
+                          ),
+                        ],
                         if (user.description != null) ...[
                           const SizedBox(height: 8),
                           MfmContent(
@@ -2013,6 +2026,99 @@ class _TabBarDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(_TabBarDelegate old) => false;
+}
+
+class _RoleChip extends StatelessWidget {
+  final UserRoleModel role;
+
+  const _RoleChip({required this.role});
+
+  void _showDescription(BuildContext context) {
+    final theme = Theme.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  if (role.iconUrl != null) ...[
+                    _RoleIcon(url: role.iconUrl!, size: 24),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: Text(role.name, style: theme.textTheme.titleMedium),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              // ロールの説明は Misskey 側でも MFM として解釈されないプレーンテキスト
+              Text(role.description, style: theme.textTheme.bodyMedium),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = colorFromHex(role.color) ?? theme.colorScheme.outline;
+    final hasDescription = role.description.trim().isNotEmpty;
+    return InkWell(
+      onTap: hasDescription ? () => _showDescription(context) : null,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          border: Border.all(color: color),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (role.iconUrl != null) ...[
+              _RoleIcon(url: role.iconUrl!, size: 14),
+              const SizedBox(width: 4),
+            ],
+            Flexible(
+              child: Text(
+                role.name,
+                style: theme.textTheme.labelSmall?.copyWith(color: color),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RoleIcon extends StatelessWidget {
+  final String url;
+  final double size;
+
+  const _RoleIcon({required this.url, required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    return CachedNetworkImage(
+      cacheManager: AppCacheManager(),
+      imageUrl: url,
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      // アイコンが取得できなくてもロール名だけで用は足りるため、枠を詰めて何も出さない
+      errorWidget: (context, error, stack) => const SizedBox.shrink(),
+    );
+  }
 }
 
 class _CountChip extends StatelessWidget {
