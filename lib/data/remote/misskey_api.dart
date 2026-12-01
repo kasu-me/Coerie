@@ -921,6 +921,12 @@ class MisskeyApi {
         .toList();
   }
 
+  /// 絵文字1件の詳細。[getEmojis] の一覧に無い項目（ライセンス）が要るときに使う。
+  Future<CustomEmojiModel> getEmoji(String name) async {
+    final res = await _dio.post('emoji', data: _body({'name': name}));
+    return CustomEmojiModel.fromJson(res.data as Map<String, dynamic>);
+  }
+
   // ---- 通知 ----
 
   Future<List<NotificationModel>> getNotifications({

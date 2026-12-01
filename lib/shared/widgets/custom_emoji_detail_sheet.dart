@@ -7,8 +7,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/custom_emoji_provider.dart';
+import '../utils/emoji_utils.dart';
+import '../utils/mention_navigation.dart';
+import 'mfm_content.dart';
 
-/// カスタム絵文字の詳細（画像・名前・カテゴリ・タグ）を表示するボトムシート。
+/// カスタム絵文字の詳細（画像・名前・カテゴリ・タグ・ローカルのみ・センシティブ・
+/// ライセンス）を表示するボトムシート。
 ///
 /// [url] は呼び出し元の描画で実際に解決されたURLを渡すこと。ローカル絵文字か
 /// どうかの判定に使う（[_CustomEmojiDetailSheet] 参照）。
@@ -118,10 +122,11 @@ class _CustomEmojiDetailSheet extends ConsumerWidget {
       color: theme.colorScheme.onSurfaceVariant,
     );
 
-    // カテゴリとタグ（aliases）は接続先インスタンスの絵文字一覧からしか引けない。
+    // カテゴリ・タグ（aliases）・ローカルのみ・センシティブ・ライセンスは
+    // 接続先インスタンスの絵文字情報からしか引けない。
     // リモート投稿の絵文字はローカルに同名の別絵文字があり得るため、
     // 名前だけでなくURLまで一致したものだけをローカル絵文字とみなし、
-    // それ以外は両欄とも出さない（Web版もリモート絵文字の詳細は出さない）。
+    // それ以外はこれらの欄を出さない（Web版もリモート絵文字の詳細は出さない）。
     final localEmoji = ref
         .watch(customEmojisProvider)
         .whenOrNull(
@@ -203,8 +208,71 @@ class _CustomEmojiDetailSheet extends ConsumerWidget {
                 ],
               ),
           ],
+          if (localEmoji != null) ...[
+            const SizedBox(height: 8),
+            Text('ローカルのみ', style: labelStyle),
+            const SizedBox(height: 4),
+            Text(
+              localEmoji.localOnly ? 'はい' : 'いいえ',
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 8),
+            Text('センシティブ', style: labelStyle),
+            const SizedBox(height: 4),
+            Text(
+              localEmoji.isSensitive ? 'はい' : 'いいえ',
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 8),
+            Text('ライセンス', style: labelStyle),
+            const SizedBox(height: 4),
+            _LicenseText(name: name),
+          ],
         ],
       ),
     );
+  }
+}
+
+/// ライセンスは `emojis` の一覧に含まれず個別取得になるため、
+/// シートの他の欄の表示を待たせないよう、この欄だけ遅れて埋める。
+class _LicenseText extends ConsumerWidget {
+  final String name;
+
+  const _LicenseText({required this.name});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final style = Theme.of(context).textTheme.bodyMedium;
+    return ref
+        .watch(customEmojiDetailProvider(name))
+        .when(
+          loading: () => const Padding(
+            padding: EdgeInsets.symmetric(vertical: 2),
+            child: SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+          error: (_, _) => Text('取得できませんでした', style: style),
+          data: (emoji) {
+            final license = emoji.license?.trim() ?? '';
+            if (license.isEmpty) return Text('なし', style: style);
+            // ライセンス欄には出典URLやクレジット表記が書かれることが多く、
+            // Web版も MFM として描画しているのに合わせる。
+            return MfmContent(
+              text: license,
+              style: style,
+              emojiResolver: EmojiResolver(
+                instanceEmojis: ref.watch(customEmojiUrlMapProvider),
+              ),
+              // 作者のアカウントがメンション形式で書かれることがある。
+              // リンクと同様、シートは閉じずに上へプロフィールを積む。
+              onMentionTap: (username, host) =>
+                  openMentionedUser(context, ref, username, host),
+            );
+          },
+        );
   }
 }

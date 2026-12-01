@@ -12,12 +12,20 @@ class CustomEmojiModel {
   /// ローカル限定の絵文字。リモート投稿へのリアクションには使えない。
   final bool localOnly;
 
+  final bool isSensitive;
+
+  /// `emoji` エンドポイント（EmojiDetailed）でのみ返る。
+  /// `emojis` の一覧（EmojiSimple）には含まれないため、一覧由来のモデルでは常に null。
+  final String? license;
+
   const CustomEmojiModel({
     required this.name,
     this.url,
     this.category = '',
     this.aliases = const [],
     this.localOnly = false,
+    this.isSensitive = false,
+    this.license,
   });
 
   factory CustomEmojiModel.fromJson(Map<String, dynamic> json) {
@@ -31,6 +39,8 @@ class CustomEmojiModel {
               .toList() ??
           const [],
       localOnly: json['localOnly'] as bool? ?? false,
+      isSensitive: json['isSensitive'] as bool? ?? false,
+      license: json['license'] as String?,
     );
   }
 }

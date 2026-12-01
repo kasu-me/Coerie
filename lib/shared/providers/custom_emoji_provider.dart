@@ -15,6 +15,17 @@ final customEmojisProvider = FutureProvider<List<CustomEmojiModel>>((
   return api.getEmojis();
 });
 
+/// 接続先インスタンスのカスタム絵文字1件の詳細（ライセンスを含む）。
+///
+/// ライセンスは [customEmojisProvider] の一覧には含まれないため、
+/// 絵文字詳細シートを開いたときだけ個別に取得する。
+final customEmojiDetailProvider = FutureProvider.autoDispose
+    .family<CustomEmojiModel, String>((ref, name) async {
+      final api = ref.watch(misskeyApiProvider);
+      if (api == null) throw StateError('アカウント未選択');
+      return api.getEmoji(name);
+    });
+
 /// 接続先インスタンスのカスタム絵文字の name→url マップ。
 ///
 /// [customEmojisProvider] の生リストから一度だけ構築して以降は使い回す。
