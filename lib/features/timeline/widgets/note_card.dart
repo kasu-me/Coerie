@@ -575,13 +575,20 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
         note.channel != null && note.channel!.id != widget.contextChannelId;
 
     final instance = settings.showInstanceTicker ? note.user.instance : null;
+    final instanceTicker = instance != null
+        ? Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: InstanceTicker(instance: instance, host: note.user.host),
+          )
+        : null;
+    final tickerBelowRenoteHeader = widget.renoteUser != null;
 
     final card = Card(
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           12,
-          instance != null
+          instanceTicker != null && !tickerBelowRenoteHeader
               ? 16
               : widget.renoteUser != null ||
                     note.reply != null ||
@@ -595,11 +602,8 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (instance != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: InstanceTicker(instance: instance, host: note.user.host),
-              ),
+            if (instanceTicker != null && !tickerBelowRenoteHeader)
+              instanceTicker,
             // ピン留めヘッダー
             if (widget.pinnedByUser != null)
               Padding(
@@ -712,6 +716,8 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
                   ],
                 ),
               ),
+            if (instanceTicker != null && tickerBelowRenoteHeader)
+              instanceTicker,
             // 返信先ヘッダー
             if (note.reply != null)
               Padding(
