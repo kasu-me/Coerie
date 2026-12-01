@@ -6,7 +6,7 @@ import 'package:coerie/core/services/cache_service.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../shared/widgets/mfm_content.dart';
+import '../../shared/utils/link_navigation.dart';
 
 class OgpData {
   final String title;
@@ -132,7 +132,7 @@ class _OgpCardContent extends StatelessWidget {
     final domain = Uri.tryParse(ogp.url)?.host ?? ogp.url;
 
     return GestureDetector(
-      onTap: () => openMfmUrl(context, ogp.url),
+      onTap: () => openLink(context, ogp.url),
       child: Container(
         decoration: BoxDecoration(
           border: Border.all(color: theme.colorScheme.outlineVariant, width: 1),

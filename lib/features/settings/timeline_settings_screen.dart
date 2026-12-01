@@ -135,6 +135,15 @@ class TimelineSettingsScreen extends ConsumerWidget {
             onChanged: (v) =>
                 ref.read(settingsProvider.notifier).setShowInstanceTicker(v),
           ),
+          const Divider(indent: 16, endIndent: 16),
+          SwitchListTile(
+            secondary: const Icon(Icons.open_in_new_outlined),
+            title: const Text('自サーバのリンクをアプリ内で開く'),
+            subtitle: const Text('ノートやユーザーなど、アプリで表示できるリンクはブラウザではなくアプリ内で開く'),
+            value: settings.openLocalLinksInApp,
+            onChanged: (v) =>
+                ref.read(settingsProvider.notifier).setOpenLocalLinksInApp(v),
+          ),
         ],
       ),
     );

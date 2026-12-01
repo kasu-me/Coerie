@@ -82,6 +82,7 @@ class AppSettingsModel {
   final String renoteVisibility; // リノート時の公開範囲（デフォルト: 'same_as_last_post'）
   final List<String>
   hiddenDrawerButtons; // ホームドロワーで非表示にするボタン（DrawerButtonKey.name）。未収載のキーは常に表示扱い
+  final bool openLocalLinksInApp; // 自サーバのリンクをアプリ内で開く（デフォルト: true）
 
   const AppSettingsModel({
     this.theme = 'system',
@@ -104,6 +105,7 @@ class AppSettingsModel {
     this.defaultImageCompressionLevel = ImageCompressionLevel.none,
     this.renoteVisibility = 'same_as_last_post',
     this.hiddenDrawerButtons = const [],
+    this.openLocalLinksInApp = true,
   });
 
   AppSettingsModel copyWith({
@@ -127,6 +129,7 @@ class AppSettingsModel {
     ImageCompressionLevel? defaultImageCompressionLevel,
     String? renoteVisibility,
     List<String>? hiddenDrawerButtons,
+    bool? openLocalLinksInApp,
   }) => AppSettingsModel(
     theme: theme ?? this.theme,
     fontSize: fontSize ?? this.fontSize,
@@ -151,6 +154,7 @@ class AppSettingsModel {
         defaultImageCompressionLevel ?? this.defaultImageCompressionLevel,
     renoteVisibility: renoteVisibility ?? this.renoteVisibility,
     hiddenDrawerButtons: hiddenDrawerButtons ?? this.hiddenDrawerButtons,
+    openLocalLinksInApp: openLocalLinksInApp ?? this.openLocalLinksInApp,
   );
 
   static const Object _sentinel = Object();
@@ -176,6 +180,7 @@ class AppSettingsModel {
     'defaultImageCompressionLevel': defaultImageCompressionLevel.index,
     'renoteVisibility': renoteVisibility,
     'hiddenDrawerButtons': hiddenDrawerButtons,
+    'openLocalLinksInApp': openLocalLinksInApp,
   };
 
   factory AppSettingsModel.fromJson(Map<String, dynamic> json) =>
@@ -207,6 +212,7 @@ class AppSettingsModel {
             (json['hiddenDrawerButtons'] as List<dynamic>? ?? [])
                 .map((e) => e as String)
                 .toList(),
+        openLocalLinksInApp: json['openLocalLinksInApp'] as bool? ?? true,
       );
 
   factory AppSettingsModel.fromJsonString(String jsonString) =>

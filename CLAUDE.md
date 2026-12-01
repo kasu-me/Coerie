@@ -121,6 +121,10 @@ MiAuthService (OAuth, coerie://auth ディープリンク)
         → Feature Providers → UI
 ```
 
+### アプリ内リンク
+
+本文中などのリンクは `openLink()`（`lib/shared/utils/link_navigation.dart`）で開く。Misskey の URL → アプリ内パスの対応は `lib/core/router/misskey_link_resolver.dart` にまとめてあり、遷移先と完全に同じ path の GoRoute が存在するときだけアプリ内で開く（無ければブラウザ）。未実装画面のパスも予約済みなので、**新しい画面を追加するときは同ファイルの予約パスに合わせて GoRoute を定義すること**。
+
 ### ローカルストレージ
 
 - **Hive**: アカウント情報・下書きの永続化（型安全なアダプター使用）

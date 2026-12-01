@@ -91,6 +91,9 @@ class SettingsNotifier extends StateNotifier<AppSettingsModel> {
   Future<void> setRenoteVisibility(String value) =>
       _apply(state.copyWith(renoteVisibility: value));
 
+  Future<void> setOpenLocalLinksInApp(bool value) =>
+      _apply(state.copyWith(openLocalLinksInApp: value));
+
   Future<void> setDrawerButtonHidden(DrawerButtonKey key, bool hidden) {
     final next = Set<String>.from(state.hiddenDrawerButtons);
     if (hidden) {

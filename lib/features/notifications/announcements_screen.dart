@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/models/announcement_model.dart';
 import '../../shared/providers/misskey_api_provider.dart';
@@ -12,6 +11,7 @@ import '../../shared/providers/announcements_badge_provider.dart';
 import '../../shared/providers/settings_provider.dart';
 import '../../shared/widgets/mfm_content.dart';
 import '../../shared/utils/format_utils.dart';
+import '../../shared/utils/link_navigation.dart';
 import '../../shared/mixins/infinite_scroll_mixin.dart';
 import '../../shared/providers/paged_notifier.dart';
 
@@ -321,12 +321,7 @@ class _AnnouncementDetailScreenState
             if (a.url != null) ...[
               const SizedBox(height: 12),
               TextButton(
-                onPressed: () async {
-                  final uri = Uri.tryParse(a.url!);
-                  if (uri != null) {
-                    await launchUrl(uri, mode: LaunchMode.externalApplication);
-                  }
-                },
+                onPressed: () => openLink(context, a.url!),
                 child: const Text('詳細を見る'),
               ),
             ],

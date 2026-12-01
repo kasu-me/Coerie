@@ -5,11 +5,14 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/app_constants.dart';
 import '../../data/models/antenna_model.dart';
 import '../../data/models/clip_model.dart';
+import '../../data/models/note_model.dart';
 import '../../data/models/page_model.dart';
 import '../../data/models/user_list_model.dart';
+import '../../data/models/user_model.dart';
 import '../../data/remote/misskey_api.dart';
 import '../../features/clips/clip_notes_screen.dart';
 import '../../features/pages/page_view_screen.dart';
+import '../../features/timeline/note_detail_screen.dart';
 import '../../features/timeline/timeline_screen.dart';
 import '../../shared/providers/account_provider.dart';
 import '../../shared/providers/misskey_api_provider.dart';
@@ -164,6 +167,105 @@ class _PageByNameLoaderState extends ConsumerState<PageByNameLoader> {
           initialPage: page,
           host: widget.host,
         );
+      },
+    );
+  }
+}
+
+/// `/note/:noteId` を ID だけで開いたとき（自サーバのノートURLから来た場合など）に、
+/// ノートを取得してから詳細画面を出す。
+class NoteLoader extends ConsumerStatefulWidget {
+  final String noteId;
+  const NoteLoader({super.key, required this.noteId});
+
+  @override
+  ConsumerState<NoteLoader> createState() => _NoteLoaderState();
+}
+
+class _NoteLoaderState extends ConsumerState<NoteLoader> {
+  // build のたびに notes/show を投げ直さないよう Future を保持する
+  late final Future<NoteModel>? _future = ref
+      .read(misskeyApiProvider)
+      ?.getNote(widget.noteId);
+
+  @override
+  Widget build(BuildContext context) {
+    final future = _future;
+    if (future == null) {
+      return const RouteErrorScaffold(message: '読み込むにはアカウントが必要です');
+    }
+    return FutureBuilder<NoteModel>(
+      future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const RouteLoadingScaffold();
+        }
+        if (snapshot.hasError) {
+          return RouteErrorScaffold(
+            message: 'ノートの読み込みに失敗しました: ${snapshot.error}',
+          );
+        }
+        return NoteDetailScreen(note: snapshot.data!);
+      },
+    );
+  }
+}
+
+/// `alice` / `alice@example.com` 形式の acct からユーザーを引いて [builder] の
+/// 画面を出す。自サーバのプロフィールURL（`/@alice`）からの遷移で使う。
+///
+/// プロフィール等の画面はユーザーIDで動くため、URL上のユーザー名を
+/// ここで users/show により解決する。
+class AcctLoader extends ConsumerStatefulWidget {
+  final String acct;
+  final Widget Function(UserModel user) builder;
+
+  const AcctLoader({super.key, required this.acct, required this.builder});
+
+  @override
+  ConsumerState<AcctLoader> createState() => _AcctLoaderState();
+}
+
+class _AcctLoaderState extends ConsumerState<AcctLoader> {
+  late final Future<UserModel>? _future = _fetch();
+
+  Future<UserModel>? _fetch() {
+    final api = ref.read(misskeyApiProvider);
+    if (api == null) return null;
+    final acct = widget.acct.startsWith('@')
+        ? widget.acct.substring(1)
+        : widget.acct;
+    final at = acct.indexOf('@');
+    final username = at < 0 ? acct : acct.substring(0, at);
+    var host = at < 0 ? null : acct.substring(at + 1);
+    // `@alice@自サーバ` と書かれたURLもローカルユーザーとして引く。
+    // users/show に自ホストを host として渡すとリモートユーザー扱いで探してしまう。
+    final localHost = ref.read(activeAccountProvider)?.host;
+    if (host != null &&
+        (host.isEmpty || host.toLowerCase() == localHost?.toLowerCase())) {
+      host = null;
+    }
+    return api.getUserByUsername(username, userHost: host);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final future = _future;
+    if (future == null) {
+      return const RouteErrorScaffold(message: '読み込むにはアカウントが必要です');
+    }
+    return FutureBuilder<UserModel>(
+      future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const RouteLoadingScaffold();
+        }
+        if (snapshot.hasError) {
+          return RouteErrorScaffold(
+            message: 'ユーザーが見つかりませんでした: @${widget.acct}',
+          );
+        }
+        return widget.builder(snapshot.data!);
       },
     );
   }

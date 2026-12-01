@@ -347,6 +347,40 @@ final routerProvider = Provider<GoRouter>((ref) {
           return AnnouncementDetailScreen(announcement: ann);
         },
       ),
+      // 自サーバのプロフィールURL（/@user, /@user/clips など）からの遷移先。
+      // 画面側はユーザーIDで動くため、acct から解決してから表示する。
+      // 未実装のタブ（/acct/:acct/following 等）は misskey_link_resolver.dart で
+      // パスを予約してあるので、追加するときはその path に合わせること。
+      GoRoute(
+        path: '/acct/:acct',
+        builder: (context, state) => AcctLoader(
+          acct: state.pathParameters['acct']!,
+          builder: (user) => ProfileScreen(userId: user.id),
+        ),
+        routes: [
+          GoRoute(
+            path: 'clips',
+            builder: (context, state) => AcctLoader(
+              acct: state.pathParameters['acct']!,
+              builder: (user) => ClipsScreen(ownerUserId: user.id, owner: user),
+            ),
+          ),
+          GoRoute(
+            path: 'pages',
+            builder: (context, state) => AcctLoader(
+              acct: state.pathParameters['acct']!,
+              builder: (user) => UserPagesScreen(userId: user.id, user: user),
+            ),
+          ),
+          GoRoute(
+            path: 'gallery',
+            builder: (context, state) => AcctLoader(
+              acct: state.pathParameters['acct']!,
+              builder: (user) => UserGalleryScreen(userId: user.id, user: user),
+            ),
+          ),
+        ],
+      ),
       GoRoute(
         path: '/profile/:userId',
         builder: (context, state) {
@@ -357,16 +391,20 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/note/:noteId',
         builder: (context, state) {
-          final note = state.extra as NoteModel;
-          return NoteDetailScreen(note: note);
+          final extra = state.extra;
+          if (extra is NoteModel) return NoteDetailScreen(note: extra);
+          return NoteLoader(noteId: state.pathParameters['noteId']!);
         },
       ),
       GoRoute(
         path: '/search',
         builder: (context, state) {
+          // アプリ内からは extra で、URL（/tags/:tag など）からはクエリで渡される
           final extra = state.extra as Map<String, dynamic>?;
-          final initialTab = extra?['tab'] as int? ?? 0;
-          final initialQuery = extra?['query'] as String?;
+          final query = state.uri.queryParameters;
+          final initialTab =
+              extra?['tab'] as int? ?? int.tryParse(query['tab'] ?? '') ?? 0;
+          final initialQuery = extra?['query'] as String? ?? query['q'];
           return SearchScreen(
             initialTab: initialTab,
             initialQuery: initialQuery,
