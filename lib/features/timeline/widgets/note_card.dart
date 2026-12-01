@@ -45,6 +45,7 @@ import '../../../shared/widgets/user_list_sheet.dart';
 import '../../../shared/widgets/api_error_snack_bar.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/custom_emoji_detail_sheet.dart';
+import '../../../shared/widgets/instance_ticker.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../../../shared/widgets/user_name_text.dart';
 
@@ -511,8 +512,7 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
 
   Widget _buildChannelLabel(BuildContext context, ChannelModel channel) {
     final theme = Theme.of(context);
-    final color =
-        colorFromHex(channel.color) ?? theme.colorScheme.secondary;
+    final color = colorFromHex(channel.color) ?? theme.colorScheme.secondary;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Row(
@@ -574,15 +574,19 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
     final showChannelLabel =
         note.channel != null && note.channel!.id != widget.contextChannelId;
 
+    final instance = settings.showInstanceTicker ? note.user.instance : null;
+
     final card = Card(
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           12,
-          widget.renoteUser != null ||
-                  note.reply != null ||
-                  widget.pinnedByUser != null ||
-                  widget.reactedBy != null
+          instance != null
+              ? 16
+              : widget.renoteUser != null ||
+                    note.reply != null ||
+                    widget.pinnedByUser != null ||
+                    widget.reactedBy != null
               ? 4
               : 12,
           12,
@@ -591,6 +595,11 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (instance != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: InstanceTicker(instance: instance, host: note.user.host),
+              ),
             // ピン留めヘッダー
             if (widget.pinnedByUser != null)
               Padding(

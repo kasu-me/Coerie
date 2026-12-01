@@ -126,6 +126,15 @@ class TimelineSettingsScreen extends ConsumerWidget {
             onChanged: (v) =>
                 ref.read(settingsProvider.notifier).setCollapseNote(v),
           ),
+          const Divider(indent: 16, endIndent: 16),
+          SwitchListTile(
+            secondary: const Icon(Icons.dns_outlined),
+            title: const Text('サーバーラベルを表示'),
+            subtitle: const Text('リモートユーザーの投稿に所属サーバー名を表示する'),
+            value: settings.showInstanceTicker,
+            onChanged: (v) =>
+                ref.read(settingsProvider.notifier).setShowInstanceTicker(v),
+          ),
         ],
       ),
     );

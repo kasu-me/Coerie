@@ -1,5 +1,6 @@
 import 'avatar_decoration_model.dart';
 import 'user_field_model.dart';
+import 'user_instance_model.dart';
 import 'user_role_model.dart';
 
 class UserModel {
@@ -43,6 +44,9 @@ class UserModel {
   /// 公開ロール。`users/show` などの詳細版レスポンスにしか含まれないため、それ以外では空。
   final List<UserRoleModel> roles;
 
+  /// 所属サーバー情報。リモートユーザーにのみ含まれ、ローカルユーザーでは null。
+  final UserInstanceModel? instance;
+
   const UserModel({
     required this.id,
     required this.name,
@@ -67,6 +71,7 @@ class UserModel {
     this.followingVisibility,
     this.followersVisibility,
     this.roles = const [],
+    this.instance,
   });
 
   /// フォロー一覧・件数を閲覧できるか。サーバー側（UserEntityService）の判定に合わせている。
@@ -134,6 +139,9 @@ class UserModel {
               ?.map((e) => UserRoleModel.fromJson(e as Map<String, dynamic>))
               .toList() ??
           const [],
+      instance: json['instance'] is Map<String, dynamic>
+          ? UserInstanceModel.fromJson(json['instance'] as Map<String, dynamic>)
+          : null,
     );
   }
 
@@ -161,6 +169,7 @@ class UserModel {
     String? followingVisibility,
     String? followersVisibility,
     List<UserRoleModel>? roles,
+    UserInstanceModel? instance,
   }) {
     return UserModel(
       id: id ?? this.id,
@@ -186,6 +195,7 @@ class UserModel {
       followingVisibility: followingVisibility ?? this.followingVisibility,
       followersVisibility: followersVisibility ?? this.followersVisibility,
       roles: roles ?? this.roles,
+      instance: instance ?? this.instance,
     );
   }
 }

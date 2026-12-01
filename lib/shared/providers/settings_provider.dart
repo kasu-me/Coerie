@@ -46,6 +46,9 @@ class SettingsNotifier extends StateNotifier<AppSettingsModel> {
   Future<void> setShowAvatarDecorations(bool value) =>
       _apply(state.copyWith(showAvatarDecorations: value));
 
+  Future<void> setShowInstanceTicker(bool value) =>
+      _apply(state.copyWith(showInstanceTicker: value));
+
   Future<void> setRealtimeUpdate(bool value) =>
       _apply(state.copyWith(realtimeUpdate: value));
 
