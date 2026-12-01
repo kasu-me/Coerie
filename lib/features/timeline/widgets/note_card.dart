@@ -470,6 +470,15 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
         ? '${reactionKey.substring(0, reactionKey.length - 2)}$host:'
         : reactionKey;
 
+    // 絵文字詳細はカスタム絵文字専用のため、Unicode 絵文字や URL を解決できない
+    // 絵文字では長押しを無効にする（本文の絵文字長押しと同じ扱い）。
+    final inner = _ReactionChip._inner(reactionKey);
+    final emojiUrl = inner != null ? emojiResolver.resolve(inner) : null;
+    // 本文中の絵文字と同じくホスト部を除いた名前で開く。詳細シートは名前と
+    // URL の両方が一致したときだけローカル絵文字として扱うため、同名の
+    // リモート絵文字がローカル絵文字と取り違えられることはない。
+    final emojiName = inner?.split('@').first;
+
     await showUserListSheet(
       context,
       // ホスト名を含むキーは長くなりやすく、1行に並べると閉じるボタンと衝突して
@@ -480,11 +489,23 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
           Row(
             children: [
               Flexible(
-                child: _ReactionEmojiImage(
-                  reactionKey: reactionKey,
-                  emojiResolver: emojiResolver,
-                  size: 64,
-                  fallbackStyle: Theme.of(context).textTheme.titleMedium,
+                // ユーザー一覧シート上に重ねて開くため、シート内の context を使う。
+                child: Builder(
+                  builder: (sheetCtx) => GestureDetector(
+                    onLongPress: emojiUrl != null && emojiName != null
+                        ? () => showCustomEmojiDetailSheet(
+                            sheetCtx,
+                            name: emojiName,
+                            url: emojiUrl,
+                          )
+                        : null,
+                    child: _ReactionEmojiImage(
+                      reactionKey: reactionKey,
+                      emojiResolver: emojiResolver,
+                      size: 64,
+                      fallbackStyle: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
                 ),
               ),
             ],
