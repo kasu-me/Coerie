@@ -1651,20 +1651,7 @@ class _ActionBarState extends ConsumerState<_ActionBar> {
     final router = ref.read(routerProvider);
     try {
       await api.deleteNote(note.id);
-      router.push(
-        '/compose',
-        extra: {
-          'initialText': note.text ?? '',
-          'visibility': note.visibility,
-          'initialFiles': note.files,
-          'initialCw': note.cw,
-          'initialIsSensitive': note.files.any((f) => f.isSensitive),
-          if (note.reply != null) 'replyId': note.reply!.id,
-          if (note.reply != null) 'replyToNote': note.reply,
-          if (note.renote != null) 'renoteId': note.renote!.id,
-          if (note.renote != null) 'renoteToNote': note.renote,
-        },
-      );
+      router.push('/compose', extra: {'redraftNote': note});
     } catch (e) {
       if (context.mounted) {
         showApiErrorSnackBar(context, e, fallback: '削除に失敗しました');

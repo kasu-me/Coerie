@@ -88,6 +88,12 @@ class ComposeScreen extends ConsumerStatefulWidget {
   /// 一覧で取得済みの内容をそのまま受け取る。
   final NoteDraftModel? scheduledDraft;
 
+  /// 「削除して再編集」の元ノート。指定時はその内容・属性を引き継いで開く。
+  ///
+  /// 個別の initial* で渡すと、投稿画面に UI の無い属性（連合なし等）や
+  /// 投票のように変換が要る項目まで呼び出し側に散らばるため、ノートごと受け取る。
+  final NoteModel? redraftNote;
+
   const ComposeScreen({
     super.key,
     this.draftId,
@@ -103,6 +109,7 @@ class ComposeScreen extends ConsumerStatefulWidget {
     this.initialChannelId,
     this.initialIsSensitive = false,
     this.scheduledDraft,
+    this.redraftNote,
   });
 
   @override
@@ -155,6 +162,13 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   String? _scheduledDraftId;
 
   bool get _isEditingScheduled => widget.scheduledDraft != null;
+
+  // 以下は投稿画面に UI が無く、予約投稿の編集・削除して再編集で元の値を
+  // そのまま送り直すためだけに持つ。落とすと「連合なしだったノートが連合
+  // される」のように、ユーザーが変えていない属性が黙って変わってしまう。
+  List<String> _inheritedVisibleUserIds = const [];
+  bool _localOnly = false;
+  String? _reactionAcceptance;
 
   @override
   void initState() {
@@ -236,10 +250,13 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
 
     final scheduled = widget.scheduledDraft;
     if (scheduled != null) _loadScheduledDraft(scheduled);
+    final redraft = widget.redraftNote;
+    if (redraft != null) _loadRedraftNote(redraft);
 
     // 初期チャネルが渡されていれば名前を取得して表示
-    _selectedChannelId = widget.initialChannelId ?? scheduled?.channelId;
-    _selectedChannelName = scheduled?.channelName;
+    _selectedChannelId =
+        widget.initialChannelId ?? scheduled?.channelId ?? redraft?.channel?.id;
+    _selectedChannelName = scheduled?.channelName ?? redraft?.channel?.name;
     if (_selectedChannelId != null && _selectedChannelName == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final account = _selectedAccount;
@@ -287,11 +304,14 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
       context.pop();
       return;
     }
+    final unsavable = _unsavableInDraft;
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('内容が変更されています。下書き保存しますか？'),
-        content: _scheduledAt != null ? const Text('予約日時は下書きに保存されません。') : null,
+        content: unsavable.isNotEmpty
+            ? Text('${unsavable.join('・')}は下書きに保存されません。')
+            : null,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -384,6 +404,9 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     _replyToNote = draft.reply;
     _renoteId = draft.renoteId;
     _renoteToNote = draft.renote;
+    _inheritedVisibleUserIds = draft.visibleUserIds;
+    _localOnly = draft.localOnly;
+    _reactionAcceptance = draft.reactionAcceptance;
     // 予約投稿は作成したアカウントに属するため、アカウント別の既定値ではなく
     // 予約時の公開範囲をそのまま使う。
     _visibility = _clampVisibility(draft.visibility);
@@ -419,6 +442,45 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     }
   }
 
+  /// 削除して再編集する元ノートの内容を画面に読み込む。initState から呼ぶ。
+  ///
+  /// チャンネルは initState で他の初期チャンネルと合わせて設定する。
+  void _loadRedraftNote(NoteModel note) {
+    _textController.text = note.text ?? '';
+    final cw = note.cw;
+    if (cw != null && cw.isNotEmpty) {
+      _cwController.text = cw;
+      _cwEnabled = true;
+    }
+    _attachedMedia.addAll(note.files.map(_DriveMedia.new));
+    _replyId = note.reply?.id;
+    _replyToNote = note.reply;
+    _renoteId = note.renote?.id;
+    _renoteToNote = note.renote;
+    // 返信先で絞られる公開範囲の判定に _replyToNote を使うため、その後に設定する。
+    _visibility = _clampVisibility(note.visibility);
+    _inheritedVisibleUserIds = note.visibleUserIds;
+    // チャンネルのノートはサーバーが強制的に連合なしにする。ユーザーの選択では
+    // ないため、引き継ぐとチャンネルを外して投稿したときに意図せず連合なしになる。
+    _localOnly = note.channel == null && note.localOnly;
+    _reactionAcceptance = note.reactionAcceptance;
+
+    final poll = note.poll;
+    if (poll != null) {
+      // 締切日時ではなく元の投票期間（投稿から締切まで）を引き継ぐ。締切日時を
+      // 残すと再投稿までの時間だけ期間が削られ、締切済みの投票は投稿できない。
+      final expiresAt = poll.expiresAt;
+      final hours = expiresAt == null
+          ? 0
+          : (expiresAt.difference(note.createdAt).inMinutes / 60).ceil();
+      _poll = {
+        'choices': poll.choices.map((c) => c.text).toList(),
+        'multiple': poll.multiple,
+        if (hours > 0) 'expiresHours': hours,
+      };
+    }
+  }
+
   /// API に送る投票（通常投稿・予約投稿共通）。
   ///
   /// 期限は絶対日時（expiresAt）ではなく「投稿されてから何ms後」
@@ -441,14 +503,31 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
 
   /// 公開範囲「指定ユーザー」で送る宛先。
   ///
-  /// 返信時は返信相手、予約投稿の編集時は予約時の宛先を引き継ぐ。それ以外は
-  /// 宛先を指定する UI が無いため送らない（自分だけが見られるノートになる）。
+  /// 予約投稿の編集・削除して再編集では元の宛先を引き継ぎ、返信時は返信相手を
+  /// 加える。それ以外は宛先を指定する UI が無いため送らない（自分だけが見られる
+  /// ノートになる）。
   List<String>? get _visibleUserIdsForPost {
     if (_visibility != AppConstants.visibilitySpecified) return null;
     final reply = _replyToNote;
-    if (reply != null) return [reply.user.id];
-    return widget.scheduledDraft?.visibleUserIds;
+    return {
+      ..._inheritedVisibleUserIds,
+      if (reply != null) reply.user.id,
+    }.toList();
   }
+
+  /// ローカル下書きに保存できない設定のうち、現在使われているもの。
+  ///
+  /// DraftModel を拡張すると既存端末の Hive データとの互換対応が要るため
+  /// 見送った。黙って落とさないよう、保存時にこれを伝える。
+  List<String> get _unsavableInDraft => [
+    if (_scheduledAt != null) '予約日時',
+    if (_poll != null) '投票',
+    if (_visibility == AppConstants.visibilitySpecified &&
+        _inheritedVisibleUserIds.isNotEmpty)
+      '宛先',
+    if (_localOnly) '連合なし',
+    if (_reactionAcceptance != null) 'リアクションの受け入れ設定',
+  ];
 
   /// 下書きに保存されている返信先/引用元のノートと投稿先チャンネルを取得し直す。
   ///
@@ -563,12 +642,11 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
         );
     if (!mounted) return;
 
-    // ローカル下書きは予約日時を持てない（DraftModel を拡張すると既存端末の
-    // Hive データとの互換対応が要るため見送った）。黙って落とさないよう伝える。
-    if (_scheduledAt != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('予約日時は下書きに保存されません')));
+    final unsavable = _unsavableInDraft;
+    if (unsavable.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${unsavable.join('・')}は下書きに保存されません')),
+      );
     }
 
     // 保存先がメモリ上のみに落ちている場合、box.put() は成功し一覧にも出るが
@@ -1298,8 +1376,8 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
             renoteId: _renoteId,
             poll: _pollForRequest(),
             channelId: _selectedChannelId,
-            localOnly: original.localOnly,
-            reactionAcceptance: original.reactionAcceptance,
+            localOnly: _localOnly,
+            reactionAcceptance: _reactionAcceptance,
             hashtag: original.hashtag,
           );
           doneMessage = '予約投稿を更新しました（${formatYmdWeekdayHm(scheduledAt)}）';
@@ -1315,6 +1393,8 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
             renoteId: _renoteId,
             poll: _pollForRequest(),
             channelId: _selectedChannelId,
+            localOnly: _localOnly,
+            reactionAcceptance: _reactionAcceptance,
           );
           doneMessage = '${formatYmdWeekdayHm(scheduledAt)} に予約しました';
         }
@@ -1337,6 +1417,8 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
           visibleUserIds: visibleUserIds,
           poll: _pollForRequest(),
           channelId: _selectedChannelId,
+          localOnly: _localOnly,
+          reactionAcceptance: _reactionAcceptance,
         );
       }
 

@@ -33,6 +33,13 @@ class NoteModel {
 
   /// 「連合なし」で投稿されたノートか。他サーバーからは取得できない。
   final bool localOnly;
+
+  /// 公開範囲「指定ユーザー」の宛先。API は指定ユーザー以外の公開範囲では
+  /// このフィールドを返さないため、その場合は空。
+  final List<String> visibleUserIds;
+
+  /// リアクションの受け入れ設定（`likeOnly` など）。null は制限なし。
+  final String? reactionAcceptance;
   final PollModel? poll;
 
   /// このノートが現在のユーザーにとってお気に入り登録済みかどうか
@@ -64,6 +71,8 @@ class NoteModel {
     this.url,
     this.uri,
     this.localOnly = false,
+    this.visibleUserIds = const [],
+    this.reactionAcceptance,
     this.poll,
     this.isFavorited,
     this.channel,
@@ -112,6 +121,8 @@ class NoteModel {
     url: url,
     uri: uri,
     localOnly: localOnly,
+    visibleUserIds: visibleUserIds,
+    reactionAcceptance: reactionAcceptance,
     poll: poll ?? this.poll,
     isFavorited: identical(isFavorited, _sentinel)
         ? this.isFavorited
@@ -157,6 +168,12 @@ class NoteModel {
       url: json['url'] as String?,
       uri: json['uri'] as String?,
       localOnly: json['localOnly'] as bool? ?? false,
+      visibleUserIds:
+          (json['visibleUserIds'] as List<dynamic>?)
+              ?.whereType<String>()
+              .toList() ??
+          const [],
+      reactionAcceptance: json['reactionAcceptance'] as String?,
       poll: json['poll'] != null && json['poll'] is Map<String, dynamic>
           ? PollModel.fromJson(json['poll'] as Map<String, dynamic>)
           : null,

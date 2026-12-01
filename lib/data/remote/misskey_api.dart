@@ -149,6 +149,8 @@ class MisskeyApi {
     List<String>? visibleUserIds,
     Map<String, dynamic>? poll,
     String? channelId,
+    bool localOnly = false,
+    String? reactionAcceptance,
   }) async {
     final params = <String, dynamic>{'visibility': visibility};
     if (text != null && text.isNotEmpty) params['text'] = text;
@@ -164,6 +166,10 @@ class MisskeyApi {
     }
     if (channelId != null) {
       params['channelId'] = channelId;
+    }
+    if (localOnly) params['localOnly'] = true;
+    if (reactionAcceptance != null) {
+      params['reactionAcceptance'] = reactionAcceptance;
     }
 
     return _postOne(
@@ -218,6 +224,8 @@ class MisskeyApi {
     String? renoteId,
     Map<String, dynamic>? poll,
     String? channelId,
+    bool localOnly = false,
+    String? reactionAcceptance,
   }) => _postOne(
     'notes/drafts/create',
     (j) => NoteDraftModel.fromJson(
@@ -235,6 +243,8 @@ class MisskeyApi {
       renoteId: renoteId,
       poll: poll,
       channelId: channelId,
+      localOnly: localOnly,
+      reactionAcceptance: reactionAcceptance,
     ),
   );
 
@@ -276,9 +286,9 @@ class MisskeyApi {
         renoteId: renoteId,
         poll: poll,
         channelId: channelId,
+        localOnly: localOnly,
+        reactionAcceptance: reactionAcceptance,
       ),
-      'localOnly': localOnly,
-      'reactionAcceptance': reactionAcceptance,
       'hashtag': hashtag,
     },
   );
@@ -302,6 +312,8 @@ class MisskeyApi {
     required String? renoteId,
     required Map<String, dynamic>? poll,
     required String? channelId,
+    required bool localOnly,
+    required String? reactionAcceptance,
   }) => {
     'text': (text == null || text.isEmpty) ? null : text,
     'cw': (cw == null || cw.isEmpty) ? null : cw,
@@ -312,6 +324,8 @@ class MisskeyApi {
     'renoteId': renoteId,
     'poll': poll,
     'channelId': channelId,
+    'localOnly': localOnly,
+    'reactionAcceptance': reactionAcceptance,
     'scheduledAt': scheduledAt.millisecondsSinceEpoch,
     'isActuallyScheduled': true,
   };

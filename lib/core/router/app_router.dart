@@ -94,6 +94,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           final renoteToNote = extra?['renoteToNote'] as NoteModel?;
           final initialChannelId = extra?['channelId'] as String?;
           final scheduledDraft = extra?['scheduledDraft'] as NoteDraftModel?;
+          final redraftNote = extra?['redraftNote'] as NoteModel?;
           return ComposeScreen(
             draftId: draftId,
             replyId: replyId,
@@ -108,6 +109,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             initialIsSensitive: initialIsSensitive,
             initialChannelId: initialChannelId,
             scheduledDraft: scheduledDraft,
+            redraftNote: redraftNote,
           );
         },
       ),
