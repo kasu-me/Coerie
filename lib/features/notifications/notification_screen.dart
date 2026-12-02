@@ -280,6 +280,7 @@ class _NotificationTile extends ConsumerWidget {
           'quote',
           'reaction',
           'scheduledNotePosted',
+          'pollEnded',
         };
         if (previewNote != null && noteTypes.contains(n.type)) {
           context.push('/note/${previewNote.id}', extra: previewNote);
