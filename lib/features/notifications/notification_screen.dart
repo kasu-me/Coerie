@@ -770,6 +770,10 @@ class _GroupedNotificationTile extends ConsumerWidget {
     );
   }
 
+  static const double _avatarRadius = 16;
+  static const double _badgeBottom = -4;
+  static const double _badgeRight = -6;
+
   // アイコンデコレーションは小さいアバターでは隣と重なるため付けない（UserAvatar の注意書き参照）。
   Widget _buildAvatar(
     BuildContext context,
@@ -782,8 +786,25 @@ class _GroupedNotificationTile extends ConsumerWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          UserAvatar(avatarUrl: avatarUrl, radius: 16, iconSize: 16),
-          if (badge != null) Positioned(bottom: -4, right: -6, child: badge),
+          UserAvatar(
+            avatarUrl: avatarUrl,
+            radius: _avatarRadius,
+            iconSize: _avatarRadius,
+          ),
+          if (badge != null)
+            Positioned(
+              bottom: _badgeBottom,
+              right: _badgeRight,
+              // 横長の絵文字は通常どおり高さを揃えて横へ伸ばすと、アバターの左端を越えて
+              // 左隣の人のアバターやリアクションに重なる。アバターが横に並ぶこの行に限り、
+              // 左端がアバターの左端に収まる幅まで縮める（ReactionImage が比率を保って縮小する）。
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: _avatarRadius * 2 - _badgeRight,
+                ),
+                child: badge,
+              ),
+            ),
         ],
       ),
     );
