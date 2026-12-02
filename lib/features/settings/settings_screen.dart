@@ -101,6 +101,16 @@ class SettingsScreen extends ConsumerWidget {
           // WebSocketを常駐させるのは、サーバー不要でリアルタイム性が高いが、バッテリー消費の問題で現実的でない。
           // 定期ポーリングは、最短15分の遅延が発生するため、一般にプッシュ通知として期待される要件を満たさない。
           // 上述の理由により、プッシュ通知の機能の実装は当面の間見送りとし、設定画面から削除する。
+          // 以下はアプリ内の通知画面に関する設定のみ。
+          SectionHeader('通知'),
+          SwitchListTile(
+            secondary: const Icon(Icons.layers_outlined),
+            title: const Text('通知をまとめて表示'),
+            subtitle: const Text('同じノートへのリアクション・リノートを1件にまとめる'),
+            value: settings.groupNotifications,
+            onChanged: (v) =>
+                ref.read(settingsProvider.notifier).setGroupNotifications(v),
+          ),
 
           // --- 操作 ---
           SectionHeader('操作'),

@@ -36,6 +36,13 @@ class _NotificationsNotifier extends PagedNotifier<NotificationModel> {
   StreamSubscription<NotificationModel>? _streamSub;
   StreamSubscription<void>? _reconnectSub;
 
+  /// 把握している中で最も新しい、まとめられていない通知のID。
+  ///
+  /// まとめ通知の id はまとめた中で最も古い通知のものなので、先頭がまとめ通知だと
+  /// 先頭の id を sinceId にした再接続時の補完で、まとめ済みの通知が
+  /// 単体で重複して返ってしまう。そのため補完の起点は別に控えておく。
+  String? _newestRawId;
+
   _NotificationsNotifier(this._ref) {
     fetch();
     _subscribeStream();
@@ -46,7 +53,13 @@ class _NotificationsNotifier extends PagedNotifier<NotificationModel> {
       _reconnectSub = null;
       _subscribeStream();
     });
+    _ref.listen<bool>(
+      settingsProvider.select((s) => s.groupNotifications),
+      (prev, next) => refresh(),
+    );
   }
+
+  bool get _grouped => _ref.read(settingsProvider).groupNotifications;
 
   void _subscribeStream() {
     final streaming = _ref.read(streamingServiceProvider);
@@ -56,23 +69,34 @@ class _NotificationsNotifier extends PagedNotifier<NotificationModel> {
     _reconnectSub = streaming.reconnectedStream.listen((_) => _fetchMissed());
   }
 
+  void _noteRawId(String id) {
+    final current = _newestRawId;
+    if (current == null || id.compareTo(current) > 0) _newestRawId = id;
+  }
+
+  // まとめ表示中でもストリーミング分はまとめずに先頭へ積む。既存のまとめ通知へ
+  // 合流させると表示中の行が入れ替わって読んでいる位置がずれるため、
+  // ブラウザ版と同じく次の再読み込みでサーバーにまとめ直させる。
   void _onRealtimeNotification(NotificationModel notification) {
     if (state.items.any((n) => n.id == notification.id)) return;
+    _noteRawId(notification.id);
     state = state.copyWith(items: [notification, ...state.items]);
   }
 
   /// 再接続後、現在の先頭より新しい通知を取得して欠落分を補完する。
+  /// ストリーミング分と同じ扱いにするため、まとめ表示中でもまとめない API で取る。
   Future<void> _fetchMissed() async {
     final api = _ref.read(misskeyApiProvider);
     if (api == null || state.items.isEmpty) return;
     try {
-      final sinceId = state.items.first.id;
+      final sinceId = _newestRawId ?? state.items.first.id;
       final items = await api.getNotifications(sinceId: sinceId);
       if (items.isEmpty) return;
       final existingIds = state.items.map((n) => n.id).toSet();
       final newItems = items.where((n) => !existingIds.contains(n.id)).toList()
         ..sort((a, b) => b.id.compareTo(a.id));
       if (newItems.isNotEmpty) {
+        _noteRawId(newItems.first.id);
         state = state.copyWith(items: [...newItems, ...state.items]);
       }
     } catch (_) {
@@ -84,10 +108,34 @@ class _NotificationsNotifier extends PagedNotifier<NotificationModel> {
   String cursorOf(NotificationModel item) => item.id;
 
   @override
+  bool hasMoreAfter(List<NotificationModel> fetched) =>
+      _grouped ? fetched.isNotEmpty : super.hasMoreAfter(fetched);
+
+  @override
   Future<List<NotificationModel>> fetchPage({String? untilId}) async {
     final api = _ref.read(misskeyApiProvider);
     if (api == null) return [];
-    return api.getNotifications(untilId: untilId);
+    if (!_grouped) {
+      final items = await api.getNotifications(untilId: untilId);
+      if (untilId == null && items.isNotEmpty) _noteRawId(items.first.id);
+      return items;
+    }
+    if (untilId != null) {
+      return api.getGroupedNotifications(limit: pageSize, untilId: untilId);
+    }
+    // 先頭ページでは補完の起点にする最新の通知IDを並行して取っておく（[_newestRawId] 参照）。
+    final results = await Future.wait([
+      api.getGroupedNotifications(limit: pageSize),
+      api.getNotifications(limit: 1),
+    ]);
+    if (results[1].isNotEmpty) _noteRawId(results[1].first.id);
+    return results[0];
+  }
+
+  @override
+  Future<void> refresh() {
+    _newestRawId = null;
+    return super.refresh();
   }
 
   @override
@@ -234,15 +282,23 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen>
                   )
                 : const SizedBox.shrink();
           }
-          final note = state.items[index].note;
+          final notification = state.items[index];
+          final note = notification.note;
+          final emojiResolver = EmojiResolver(
+            reactionEmojis: note?.reactionEmojis ?? const {},
+            noteEmojis: note?.emojis ?? const {},
+            instanceEmojis: instanceEmojis,
+          );
+          if (notification.isGrouped) {
+            return _GroupedNotificationTile(
+              notification: notification,
+              emojiResolver: emojiResolver,
+            );
+          }
           final profileOwnerId = ref.read(activeAccountProvider)?.userId ?? '';
           return _NotificationTile(
-            notification: state.items[index],
-            emojiResolver: EmojiResolver(
-              reactionEmojis: note?.reactionEmojis ?? const {},
-              noteEmojis: note?.emojis ?? const {},
-              instanceEmojis: instanceEmojis,
-            ),
+            notification: notification,
+            emojiResolver: emojiResolver,
             profileOwnerId: profileOwnerId,
           );
         },
@@ -269,7 +325,7 @@ class _NotificationTile extends ConsumerWidget {
     final theme = Theme.of(context);
     final settings = ref.watch(settingsProvider);
     final n = notification;
-    final previewNote = _previewNote;
+    final previewNote = _previewNoteOf(n);
 
     return InkWell(
       onTap: () {
@@ -381,65 +437,18 @@ class _NotificationTile extends ConsumerWidget {
                       spans.add(TextSpan(text: _typeLabel(n.type)));
 
                       if (n.type == 'reaction' && n.reaction != null) {
-                        final reactionKey = n.reaction!;
-                        String? imageUrl;
-                        // :name: 形式のカスタム絵文字を探す
-                        String? inner;
-                        if (reactionKey.startsWith(':') &&
-                            reactionKey.endsWith(':')) {
-                          inner = reactionKey.substring(
-                            1,
-                            reactionKey.length - 1,
-                          );
-                        }
-                        if (inner != null) {
-                          imageUrl = emojiResolver.resolve(inner);
-                        }
-
-                        if (imageUrl != null) {
-                          spans.add(
-                            WidgetSpan(
-                              alignment: PlaceholderAlignment.middle,
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 6),
-                                child: ReactionImage(
-                                  imageUrl: imageUrl,
-                                  size: 16,
-                                  fallback: Text(
-                                    ' $reactionKey',
-                                    style: const TextStyle(fontSize: 15),
-                                  ),
-                                ),
+                        spans.add(
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.middle,
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: _ReactionEmoji(
+                                reactionKey: n.reaction!,
+                                emojiResolver: emojiResolver,
                               ),
                             ),
-                          );
-                        } else if (inner == null) {
-                          // Unicode絵文字は Twemoji CDN を使って画像化
-                          final url = twemojiUrl(reactionKey);
-                          spans.add(
-                            WidgetSpan(
-                              alignment: PlaceholderAlignment.middle,
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 6),
-                                child: ReactionImage(
-                                  imageUrl: url,
-                                  size: 16,
-                                  fallback: Text(
-                                    ' $reactionKey',
-                                    style: const TextStyle(fontSize: 15),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        } else {
-                          spans.add(
-                            TextSpan(
-                              text: ' $reactionKey',
-                              style: const TextStyle(fontSize: 15),
-                            ),
-                          );
-                        }
+                          ),
+                        );
                       }
 
                       return RichText(
@@ -481,7 +490,7 @@ class _NotificationTile extends ConsumerWidget {
                   if (previewNote != null &&
                       previewNote.files.any((f) => f.isImage)) ...[
                     const SizedBox(height: 6),
-                    _buildImagePreviews(context, previewNote),
+                    _ImagePreviews(note: previewNote),
                   ],
                   const SizedBox(height: 2),
                   Text(
@@ -503,17 +512,104 @@ class _NotificationTile extends ConsumerWidget {
     );
   }
 
-  /// 通知に添えて表示・遷移する対象ノート。
-  ///
-  /// renote 通知の `note` はリノートそのもの（本文・添付なし）で、
-  /// 自分の元ノートは `note.renote` に入っているため、そちらを使う。
-  NoteModel? get _previewNote {
-    final note = notification.note;
-    if (notification.type == 'renote') return note?.renote ?? note;
-    return note;
-  }
+  static String _typeLabel(String type) => switch (type) {
+    'follow' => 'がフォローしました',
+    'followRequestAccepted' => 'がフォローリクエストを承認しました',
+    'mention' => 'があなたにメンションしました',
+    'reply' => 'が返信しました',
+    'renote' => 'がリノートしました',
+    'renote:grouped' => 'がリノートしました',
+    'quote' => 'が引用しました',
+    'reaction' => 'がリアクションしました',
+    'reaction:grouped' => 'がリアクションしました',
+    'receiveFollowRequest' => 'がフォローリクエストを送りました',
+    'login' => 'ログインがありました',
+    'createToken' => 'アクセストークンが作成されました',
+    'exportCompleted' => 'ノートのエクスポートが完了しました',
+    'chatRoomInvitationReceived' => 'ダイレクトメッセージのグループへ招待されました',
+    'achievementEarned' => '実績を獲得しました',
+    'scheduledNotePosted' => '予約投稿が投稿されました',
+    'scheduledNotePostFailed' => '予約投稿の投稿に失敗しました',
+    'pollEnded' => 'アンケートの結果が出ました',
+    _ => type,
+  };
 
-  Widget _buildImagePreviews(BuildContext context, NoteModel note) {
+  static IconData _typeIcon(String type) => switch (type) {
+    'follow' ||
+    'followRequestAccepted' ||
+    'receiveFollowRequest' => Icons.person_add,
+    'mention' || 'reply' => Icons.reply,
+    'renote' || 'renote:grouped' || 'quote' => Icons.repeat,
+    'reaction' || 'reaction:grouped' => Icons.add_reaction_outlined,
+    'login' => Icons.login,
+    'createToken' => Icons.vpn_key,
+    'exportCompleted' => Icons.file_download_done,
+    'scheduledNotePosted' => Icons.schedule_send,
+    'scheduledNotePostFailed' => Icons.error_outline,
+    _ => Icons.notifications_outlined,
+  };
+
+  static Color _typeColor(String type, ThemeData theme) => switch (type) {
+    'follow' || 'followRequestAccepted' => Colors.green,
+    'reaction' || 'reaction:grouped' => Colors.orange,
+    'renote' || 'renote:grouped' || 'quote' => theme.colorScheme.tertiary,
+    'scheduledNotePostFailed' => theme.colorScheme.error,
+    _ => theme.colorScheme.primary,
+  };
+}
+
+/// 通知に添えて表示・遷移する対象ノート。
+///
+/// renote 通知の `note` はリノートそのもの（本文・添付なし）で、
+/// 自分の元ノートは `note.renote` に入っているため、そちらを使う。
+/// renote:grouped の `note` も、まとめた中で最新のリノートそのものになっている。
+NoteModel? _previewNoteOf(NotificationModel notification) {
+  final note = notification.note;
+  if (notification.type == 'renote' || notification.type == 'renote:grouped') {
+    return note?.renote ?? note;
+  }
+  return note;
+}
+
+/// リアクション1つぶんの絵文字画像。
+class _ReactionEmoji extends StatelessWidget {
+  final String reactionKey;
+  final EmojiResolver emojiResolver;
+
+  const _ReactionEmoji({
+    required this.reactionKey,
+    required this.emojiResolver,
+  });
+
+  static const double size = 16;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Text(reactionKey, style: TextStyle(fontSize: size - 1));
+    // :name: 形式のカスタム絵文字を探す
+    if (reactionKey.startsWith(':') && reactionKey.endsWith(':')) {
+      final imageUrl = emojiResolver.resolve(
+        reactionKey.substring(1, reactionKey.length - 1),
+      );
+      if (imageUrl == null) return fallback;
+      return ReactionImage(imageUrl: imageUrl, size: size, fallback: fallback);
+    }
+    // Unicode絵文字は Twemoji CDN を使って画像化
+    return ReactionImage(
+      imageUrl: twemojiUrl(reactionKey),
+      size: size,
+      fallback: fallback,
+    );
+  }
+}
+
+class _ImagePreviews extends StatelessWidget {
+  final NoteModel note;
+
+  const _ImagePreviews({required this.note});
+
+  @override
+  Widget build(BuildContext context) {
     final imageFiles = note.files.where((f) => f.isImage).toList();
     if (imageFiles.isEmpty) return const SizedBox.shrink();
     return SingleChildScrollView(
@@ -558,47 +654,138 @@ class _NotificationTile extends ConsumerWidget {
       ),
     );
   }
+}
 
-  static String _typeLabel(String type) => switch (type) {
-    'follow' => 'がフォローしました',
-    'followRequestAccepted' => 'がフォローリクエストを承認しました',
-    'mention' => 'があなたにメンションしました',
-    'reply' => 'が返信しました',
-    'renote' => 'がリノートしました',
-    'quote' => 'が引用しました',
-    'reaction' => 'がリアクションしました',
-    'receiveFollowRequest' => 'がフォローリクエストを送りました',
-    'login' => 'ログインがありました',
-    'createToken' => 'アクセストークンが作成されました',
-    'exportCompleted' => 'ノートのエクスポートが完了しました',
-    'chatRoomInvitationReceived' => 'ダイレクトメッセージのグループへ招待されました',
-    'achievementEarned' => '実績を獲得しました',
-    'scheduledNotePosted' => '予約投稿が投稿されました',
-    'scheduledNotePostFailed' => '予約投稿の投稿に失敗しました',
-    'pollEnded' => 'アンケートの結果が出ました',
-    _ => type,
-  };
+// ---- Grouped Tile ----
 
-  static IconData _typeIcon(String type) => switch (type) {
-    'follow' ||
-    'followRequestAccepted' ||
-    'receiveFollowRequest' => Icons.person_add,
-    'mention' || 'reply' => Icons.reply,
-    'renote' || 'quote' => Icons.repeat,
-    'reaction' => Icons.add_reaction_outlined,
-    'login' => Icons.login,
-    'createToken' => Icons.vpn_key,
-    'exportCompleted' => Icons.file_download_done,
-    'scheduledNotePosted' => Icons.schedule_send,
-    'scheduledNotePostFailed' => Icons.error_outline,
-    _ => Icons.notifications_outlined,
-  };
+/// reaction:grouped / renote:grouped の行。
+///
+/// 送り主が複数いるため、左は送り主のアバターではなく種別アイコンにし、
+/// 送り主はアバター（リアクションなら絵文字付き）の並びで見せる。ブラウザ版の表示に合わせている。
+class _GroupedNotificationTile extends ConsumerWidget {
+  final NotificationModel notification;
+  final EmojiResolver emojiResolver;
 
-  static Color _typeColor(String type, ThemeData theme) => switch (type) {
-    'follow' || 'followRequestAccepted' => Colors.green,
-    'reaction' => Colors.orange,
-    'renote' || 'quote' => theme.colorScheme.tertiary,
-    'scheduledNotePostFailed' => theme.colorScheme.error,
-    _ => theme.colorScheme.primary,
-  };
+  const _GroupedNotificationTile({
+    required this.notification,
+    this.emojiResolver = EmojiResolver.empty,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final settings = ref.watch(settingsProvider);
+    final n = notification;
+    final previewNote = _previewNoteOf(n);
+    final isReaction = n.type == 'reaction:grouped';
+    final count = isReaction
+        ? n.groupedReactions.length
+        : n.groupedUsers.length;
+
+    return InkWell(
+      onTap: previewNote == null
+          ? null
+          : () => context.push('/note/${previewNote.id}', extra: previewNote),
+      child: Container(
+        color: n.isRead
+            ? null
+            : theme.colorScheme.primaryContainer.withAlpha(60),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            CircleAvatar(
+              radius: 22,
+              backgroundColor: _NotificationTile._typeColor(n.type, theme),
+              child: Icon(
+                _NotificationTile._typeIcon(n.type),
+                size: 22,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$count人${_NotificationTile._typeLabel(n.type)}',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: isReaction
+                        ? [
+                            for (final r in n.groupedReactions)
+                              _buildAvatar(
+                                context,
+                                r.user.id,
+                                r.user.avatarUrl,
+                                badge: _ReactionEmoji(
+                                  reactionKey: r.reaction,
+                                  emojiResolver: emojiResolver,
+                                ),
+                              ),
+                          ]
+                        : [
+                            for (final u in n.groupedUsers)
+                              _buildAvatar(context, u.id, u.avatarUrl),
+                          ],
+                  ),
+                  if (previewNote?.text != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      previewNote!.text!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.outline,
+                      ),
+                    ),
+                  ],
+                  if (previewNote != null &&
+                      previewNote.files.any((f) => f.isImage)) ...[
+                    const SizedBox(height: 6),
+                    _ImagePreviews(note: previewNote),
+                  ],
+                  const SizedBox(height: 2),
+                  Text(
+                    formatNoteDateTime(
+                      n.createdAt,
+                      relative: settings.dateTimeRelative,
+                      timezoneOffsetHours: settings.timezoneOffsetHours,
+                    ),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.outline,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // アイコンデコレーションは小さいアバターでは隣と重なるため付けない（UserAvatar の注意書き参照）。
+  Widget _buildAvatar(
+    BuildContext context,
+    String userId,
+    String? avatarUrl, {
+    Widget? badge,
+  }) {
+    return GestureDetector(
+      onTap: () => context.push('/profile/$userId'),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          UserAvatar(avatarUrl: avatarUrl, radius: 16, iconSize: 16),
+          if (badge != null) Positioned(bottom: -4, right: -6, child: badge),
+        ],
+      ),
+    );
+  }
 }

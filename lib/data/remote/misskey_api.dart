@@ -950,6 +950,23 @@ class MisskeyApi {
     );
   }
 
+  /// 同じノートへ連続したリアクション・リノートをサーバー側でまとめた通知一覧。
+  ///
+  /// サーバーは [limit] 件の通知を取ってからまとめるため、続きがあっても
+  /// [limit] 件未満で返る。続きの有無は0件になるまで判断できない。
+  Future<List<NotificationModel>> getGroupedNotifications({
+    int limit = 20,
+    String? untilId,
+  }) async {
+    final params = <String, dynamic>{'limit': limit};
+    if (untilId != null) params['untilId'] = untilId;
+    return _postList(
+      'i/notifications-grouped',
+      (n) => NotificationModel.fromJson(n, host: host),
+      params,
+    );
+  }
+
   Future<void> markNotificationsRead() async {
     await _post('notifications/mark-all-as-read');
   }

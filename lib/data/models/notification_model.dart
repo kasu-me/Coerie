@@ -1,15 +1,31 @@
 import 'note_model.dart';
 import 'user_model.dart';
 
+/// `reaction:grouped` 通知に含まれる、1人ぶんのリアクション。
+class GroupedReaction {
+  final UserModel user;
+  final String reaction;
+
+  const GroupedReaction({required this.user, required this.reaction});
+}
+
 class NotificationModel {
+  /// まとめ通知では、まとめた中で最も古い通知のID。
+  /// サーバーがそうしているのは untilId でのページングが重複なく続くようにするため。
   final String id;
-  final String type; // follow, mention, reply, renote, reaction, etc.
+  final String
+  type; // follow, mention, reply, renote, reaction, reaction:grouped, renote:grouped, etc.
   final DateTime createdAt;
   final bool isRead;
   final UserModel? user;
+
+  /// renote / renote:grouped ではリノートそのもの（元ノートは `note.renote`）。
   final NoteModel? note;
   final String? reaction; // type == 'reaction' のとき
   final String? achievement; // type == 'achievementEarned' のとき（実績ID）
+  final List<GroupedReaction>
+  groupedReactions; // type == 'reaction:grouped' のとき
+  final List<UserModel> groupedUsers; // type == 'renote:grouped' のとき
 
   const NotificationModel({
     required this.id,
@@ -20,7 +36,11 @@ class NotificationModel {
     this.note,
     this.reaction,
     this.achievement,
+    this.groupedReactions = const [],
+    this.groupedUsers = const [],
   });
+
+  bool get isGrouped => type == 'reaction:grouped' || type == 'renote:grouped';
 
   factory NotificationModel.fromJson(
     Map<String, dynamic> json, {
@@ -39,6 +59,21 @@ class NotificationModel {
           : null,
       reaction: json['reaction'] as String?,
       achievement: json['achievement'] as String?,
+      groupedReactions: (json['reactions'] as List<dynamic>? ?? [])
+          .map((e) => e as Map<String, dynamic>)
+          .map(
+            (r) => GroupedReaction(
+              user: UserModel.fromJson(
+                r['user'] as Map<String, dynamic>,
+                host: host,
+              ),
+              reaction: r['reaction'] as String,
+            ),
+          )
+          .toList(),
+      groupedUsers: (json['users'] as List<dynamic>? ?? [])
+          .map((u) => UserModel.fromJson(u as Map<String, dynamic>, host: host))
+          .toList(),
     );
   }
 }

@@ -83,6 +83,8 @@ class AppSettingsModel {
   final List<String>
   hiddenDrawerButtons; // ホームドロワーで非表示にするボタン（DrawerButtonKey.name）。未収載のキーは常に表示扱い
   final bool openLocalLinksInApp; // 自サーバのリンクをアプリ内で開く（デフォルト: true）
+  final bool
+  groupNotifications; // 同じノートへのリアクション・リノート通知をまとめる（デフォルト: true。ブラウザ版の既定に合わせる）
 
   const AppSettingsModel({
     this.theme = 'system',
@@ -106,6 +108,7 @@ class AppSettingsModel {
     this.renoteVisibility = 'same_as_last_post',
     this.hiddenDrawerButtons = const [],
     this.openLocalLinksInApp = true,
+    this.groupNotifications = true,
   });
 
   AppSettingsModel copyWith({
@@ -130,6 +133,7 @@ class AppSettingsModel {
     String? renoteVisibility,
     List<String>? hiddenDrawerButtons,
     bool? openLocalLinksInApp,
+    bool? groupNotifications,
   }) => AppSettingsModel(
     theme: theme ?? this.theme,
     fontSize: fontSize ?? this.fontSize,
@@ -155,6 +159,7 @@ class AppSettingsModel {
     renoteVisibility: renoteVisibility ?? this.renoteVisibility,
     hiddenDrawerButtons: hiddenDrawerButtons ?? this.hiddenDrawerButtons,
     openLocalLinksInApp: openLocalLinksInApp ?? this.openLocalLinksInApp,
+    groupNotifications: groupNotifications ?? this.groupNotifications,
   );
 
   static const Object _sentinel = Object();
@@ -181,6 +186,7 @@ class AppSettingsModel {
     'renoteVisibility': renoteVisibility,
     'hiddenDrawerButtons': hiddenDrawerButtons,
     'openLocalLinksInApp': openLocalLinksInApp,
+    'groupNotifications': groupNotifications,
   };
 
   factory AppSettingsModel.fromJson(Map<String, dynamic> json) =>
@@ -213,6 +219,7 @@ class AppSettingsModel {
                 .map((e) => e as String)
                 .toList(),
         openLocalLinksInApp: json['openLocalLinksInApp'] as bool? ?? true,
+        groupNotifications: json['groupNotifications'] as bool? ?? true,
       );
 
   factory AppSettingsModel.fromJsonString(String jsonString) =>
