@@ -820,56 +820,11 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
             if (note.cw != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(6),
-                  onTap: () =>
-                      ref.read(cwExpandProvider.notifier).toggle(note.id),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                        color: theme.colorScheme.outlineVariant,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.warning_amber_outlined,
-                          size: 14,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: MfmContent(
-                            text: note.cw!,
-                            emojiResolver: emojiResolver,
-                            plain: true,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          cwExpanded ? '折りたたむ' : '表示',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.primary,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        Icon(
-                          cwExpanded ? Icons.expand_less : Icons.expand_more,
-                          size: 14,
-                          color: theme.colorScheme.primary,
-                        ),
-                      ],
-                    ),
-                  ),
+                child: _CwBar(
+                  noteId: note.id,
+                  cw: note.cw!,
+                  expanded: cwExpanded,
+                  emojiResolver: emojiResolver,
                 ),
               ),
 
@@ -900,8 +855,9 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
                       ),
               ),
 
-            // 引用リノート（quote）がある場合は埋め込み表示
-            if (note.renote != null)
+            // 引用リノート（quote）がある場合は埋め込み表示。
+            // Misskey Web と同じく引用もCWの中身として扱い、折りたたみ中は隠す。
+            if (note.renote != null && (note.cw == null || cwExpanded))
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: _QuotedNote(
@@ -1054,8 +1010,73 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
   }
 }
 
+// ---- CW（注釈）バー ----
+class _CwBar extends ConsumerWidget {
+  final String noteId;
+  final String cw;
+  final bool expanded;
+  final EmojiResolver emojiResolver;
+
+  const _CwBar({
+    required this.noteId,
+    required this.cw,
+    required this.expanded,
+    required this.emojiResolver,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: () => ref.read(cwExpandProvider.notifier).toggle(noteId),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: theme.colorScheme.outlineVariant),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.warning_amber_outlined,
+              size: 14,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: MfmContent(
+                text: cw,
+                emojiResolver: emojiResolver,
+                plain: true,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              expanded ? '折りたたむ' : '表示',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            Icon(
+              expanded ? Icons.expand_less : Icons.expand_more,
+              size: 14,
+              color: theme.colorScheme.primary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 // ---- 引用ノート埋め込みウィジェット ----
-class _QuotedNote extends StatelessWidget {
+class _QuotedNote extends ConsumerWidget {
   final NoteModel note;
   final EmojiResolver emojiResolver;
   final double fontSize;
@@ -1069,11 +1090,17 @@ class _QuotedNote extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final displayNote = (note.text == null && note.renote != null)
         ? note.renote!
         : note;
+    // 展開状態は引用元ノートIDで共有する。同じノートを TL 上で単体表示したときと
+    // 開閉状態が揃うので、片方で読んだ CW をもう片方で再度開く手間がない。
+    final cwExpanded = ref.watch(
+      cwExpandProvider.select((ids) => ids.contains(displayNote.id)),
+    );
+    final showContent = displayNote.cw == null || cwExpanded;
 
     return InkWell(
       onTap: () => context.push('/note/${displayNote.id}', extra: displayNote),
@@ -1116,7 +1143,17 @@ class _QuotedNote extends StatelessWidget {
                 ),
               ],
             ),
-            if (displayNote.text != null)
+            if (displayNote.cw != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: _CwBar(
+                  noteId: displayNote.id,
+                  cw: displayNote.cw!,
+                  expanded: cwExpanded,
+                  emojiResolver: emojiResolver,
+                ),
+              ),
+            if (displayNote.text != null && showContent)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: MfmContent(
@@ -1127,7 +1164,7 @@ class _QuotedNote extends StatelessWidget {
                   onMentionTap: onMentionTap,
                 ),
               ),
-            if (displayNote.files.isNotEmpty)
+            if (displayNote.files.isNotEmpty && showContent)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: _MediaGrid(files: displayNote.files),
