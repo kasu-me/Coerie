@@ -36,6 +36,8 @@ import '../ogp_provider.dart';
 import '../cw_expand_provider.dart';
 import '../sensitive_reveal_provider.dart';
 import '../timeline_provider.dart';
+import '../timeline_type_scope.dart';
+import '../../time_machine/time_machine_screen.dart';
 import 'renote_visibility.dart';
 import 'renote_with_other_account_sheet.dart';
 import '../../../shared/utils/color_utils.dart';
@@ -1523,6 +1525,27 @@ class _ActionBarState extends ConsumerState<_ActionBar> {
                 onTap: () async {
                   Navigator.pop(sheetCtx);
                   await _toggleFavorite(context);
+                },
+              ),
+              // 前後のタイムライン（全員）
+              ListTile(
+                leading: const Icon(Icons.history),
+                title: const Text('前後のタイムラインを見る'),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  // リノートのメニューでもリノートされた時刻ではなく、
+                  // ノート自体の投稿時刻を起点にする（メニュー全体が中身の
+                  // ノートを対象にしているのに合わせる）。
+                  // TL 以外（プロフィール・検索等）から開いたらホームTL。
+                  context.push(
+                    timeMachineLocation(
+                      timelineType:
+                          TimelineTypeScope.maybeOf(context) ??
+                          AppConstants.tabTypeHome,
+                      at: widget.note.createdAt,
+                      anchorNoteId: widget.note.id,
+                    ),
+                  );
                 },
               ),
               // 削除 / ピン留め（自分の投稿のみ）

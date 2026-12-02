@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/mixins/infinite_scroll_mixin.dart';
 import 'timeline_provider.dart';
+import 'timeline_type_scope.dart';
 import 'widgets/note_card.dart';
 import '../../core/streaming/streaming_service.dart';
 import '../../shared/providers/account_provider.dart';
@@ -399,7 +400,8 @@ class _TimelineScreenState extends ConsumerState<TimelineScreen>
     return Stack(
       alignment: Alignment.topCenter,
       children: [
-        list,
+        // ノートメニューの「前後のタイムライン」を、このタブの種別で開かせる。
+        TimelineTypeScope(timelineType: widget.timelineType, child: list),
         if (_newNotesCount > 0)
           Padding(
             padding: const EdgeInsets.only(top: 8),

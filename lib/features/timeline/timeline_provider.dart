@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/note_model.dart';
 import '../../data/models/app_settings_model.dart';
-import '../../core/constants/app_constants.dart';
 import '../../core/errors/api_error_message.dart';
 import '../../core/streaming/streaming_service.dart';
 import '../../shared/providers/misskey_api_provider.dart';
@@ -10,6 +9,7 @@ import '../../shared/providers/account_provider.dart';
 import '../../shared/providers/account_tabs_provider.dart';
 import '../../shared/providers/notifications_badge_provider.dart';
 import '../../shared/providers/word_mute_provider.dart';
+import 'timeline_source.dart';
 
 /// 原因を特定できなかった取得失敗の表示文言。
 const String _timelineErrorFallback = 'タイムラインを取得できませんでした';
@@ -162,84 +162,17 @@ class TimelineNotifier extends StateNotifier<TimelineState> {
     super.dispose();
   }
 
-  String getEndpoint(String type) {
-    if (type.startsWith('list:')) return 'notes/user-list-timeline';
-    if (type.startsWith('antenna:')) return 'antennas/notes';
-    if (type.startsWith('channel:')) return 'channels/timeline';
-    return switch (type) {
-      AppConstants.tabTypeHome => 'notes/timeline',
-      AppConstants.tabTypeLocal => 'notes/local-timeline',
-      AppConstants.tabTypeSocial => 'notes/hybrid-timeline',
-      AppConstants.tabTypeGlobal => 'notes/global-timeline',
-      _ => 'notes/timeline',
-    };
-  }
-
-  Map<String, dynamic> getExtraParams(String type) {
-    final tab = _findTabConfig(type);
-    final params = <String, dynamic>{};
-
-    if (type.startsWith('list:')) {
-      params['listId'] = type.substring(5);
-    } else if (type.startsWith('antenna:')) {
-      return {'antennaId': type.substring(8)};
-    } else if (type.startsWith('channel:')) {
-      return {'channelId': type.substring(8)};
-    }
-
-    // withReplies: ローカルTL・ソーシャルTLのみ対応
-    if (type == AppConstants.tabTypeLocal ||
-        type == AppConstants.tabTypeSocial) {
-      if (tab?.withReplies != null) {
-        params['withReplies'] = tab!.withReplies;
-      }
-    }
-
-    // withRenotes: ホーム/ローカル/ソーシャル/グローバル/リストTLに対応
-    if (type == AppConstants.tabTypeHome ||
-        type == AppConstants.tabTypeLocal ||
-        type == AppConstants.tabTypeSocial ||
-        type == AppConstants.tabTypeGlobal ||
-        type.startsWith('list:')) {
-      if (tab?.withRenotes != null) {
-        params['withRenotes'] = tab!.withRenotes;
-      }
-    }
-
-    // withFiles: ホーム/ローカル/ソーシャル/グローバル/リストTLに対応
-    if (type == AppConstants.tabTypeHome ||
-        type == AppConstants.tabTypeLocal ||
-        type == AppConstants.tabTypeSocial ||
-        type == AppConstants.tabTypeGlobal ||
-        type.startsWith('list:')) {
-      if (tab?.withFiles != null) {
-        params['withFiles'] = tab!.withFiles;
-      }
-    }
-
-    return params;
-  }
-
-  /// timelineTypeに対応するTabConfigModelを検索する
-  TabConfigModel? _findTabConfig(String type) {
+  /// ホームのタブ設定のうち、この TL に対応するもの。
+  TabConfigModel? _findTabConfig() {
     final accountId = _ref.read(activeAccountProvider)?.id ?? '';
     if (accountId.isEmpty) return null;
-    final tabs = _ref.read(accountTabsProvider(accountId));
-    for (final tab in tabs) {
-      if (type.startsWith('list:') && tab.type == AppConstants.tabTypeList) {
-        if (tab.sourceId == type.substring(5)) return tab;
-      } else if (type.startsWith('antenna:') &&
-          tab.type == AppConstants.tabTypeAntenna) {
-        if (tab.sourceId == type.substring(8)) return tab;
-      } else if (type.startsWith('channel:') &&
-          tab.type == AppConstants.tabTypeChannel) {
-        if (tab.sourceId == type.substring(8)) return tab;
-      } else if (tab.type == type) {
-        return tab;
-      }
-    }
-    return null;
+    return findTabConfig(_ref.read(accountTabsProvider(accountId)), timelineType);
   }
+
+  String get _endpoint => timelineEndpoint(timelineType);
+
+  Map<String, dynamic> get _extraParams =>
+      timelineExtraParams(timelineType, _findTabConfig());
 
   Future<void> fetchNotes({bool loadMore = false}) async {
     final api = _ref.read(misskeyApiProvider);
@@ -256,8 +189,8 @@ class TimelineNotifier extends StateNotifier<TimelineState> {
     }
 
     try {
-      final endpoint = getEndpoint(timelineType);
-      final extraParams = getExtraParams(timelineType);
+      final endpoint = _endpoint;
+      final extraParams = _extraParams;
       final untilId = loadMore ? _oldestFetchedId : null;
       final notes = await api.getTimeline(
         endpoint: endpoint,
@@ -299,8 +232,8 @@ class TimelineNotifier extends StateNotifier<TimelineState> {
     state = state.copyWith(isLoadingMore: true, error: null);
 
     try {
-      final endpoint = getEndpoint(timelineType);
-      final extraParams = getExtraParams(timelineType);
+      final endpoint = _endpoint;
+      final extraParams = _extraParams;
       final notes = await api.getTimeline(
         endpoint: endpoint,
         limit: 20,
@@ -387,8 +320,8 @@ class TimelineNotifier extends StateNotifier<TimelineState> {
     if (api == null || sinceId == null) return [];
 
     try {
-      final endpoint = getEndpoint(timelineType);
-      final extraParams = getExtraParams(timelineType);
+      final endpoint = _endpoint;
+      final extraParams = _extraParams;
       final newNotes = await api.getTimeline(
         endpoint: endpoint,
         limit: 20,

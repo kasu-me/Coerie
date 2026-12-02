@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 /// カスタマイズ対象外のため含まない。
 enum DrawerButtonKey {
   search,
+  timeMachine,
   announcements,
   directMessages,
   drive,
@@ -42,6 +43,11 @@ const List<DrawerButtonInfo> kCustomizableDrawerButtons = [
     key: DrawerButtonKey.search,
     label: '検索',
     icon: Icons.search,
+  ),
+  DrawerButtonInfo(
+    key: DrawerButtonKey.timeMachine,
+    label: 'タイムマシン',
+    icon: Icons.history,
   ),
   DrawerButtonInfo(
     key: DrawerButtonKey.announcements,

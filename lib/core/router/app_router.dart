@@ -37,6 +37,7 @@ import '../../features/profile/profile_screen.dart';
 import '../../data/models/user_model.dart';
 import '../../features/timeline/note_detail_screen.dart';
 import '../../features/search/search_screen.dart';
+import '../../features/time_machine/time_machine_screen.dart';
 import '../../features/channels/channels_screen.dart';
 import '../../features/channels/channel_detail_screen.dart';
 import '../../features/chat/chat_list_screen.dart';
@@ -408,6 +409,20 @@ final routerProvider = Provider<GoRouter>((ref) {
           return SearchScreen(
             initialTab: initialTab,
             initialQuery: initialQuery,
+          );
+        },
+      ),
+      GoRoute(
+        path: '/timemachine',
+        builder: (context, state) {
+          final query = state.uri.queryParameters;
+          final atMs = int.tryParse(query['at'] ?? '');
+          return TimeMachineScreen(
+            timelineType: query['type'] ?? AppConstants.tabTypeHome,
+            at: atMs != null
+                ? DateTime.fromMillisecondsSinceEpoch(atMs)
+                : DateTime.now(),
+            anchorNoteId: query['note'],
           );
         },
       ),

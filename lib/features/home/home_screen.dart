@@ -12,6 +12,9 @@ import 'widgets/home_app_bar.dart';
 import 'widgets/home_drawer.dart';
 import '../timeline/timeline_screen.dart';
 import '../timeline/timeline_provider.dart';
+import '../timeline/timeline_source.dart';
+import '../time_machine/time_machine_dialog.dart';
+import '../time_machine/time_machine_screen.dart';
 import '../notifications/notification_screen.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -162,7 +165,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     return Scaffold(
       key: _scaffoldKey,
       appBar: HomeAppBar(scaffoldKey: _scaffoldKey),
-      drawer: const HomeDrawer(),
+      drawer: HomeDrawer(onOpenTimeMachine: _openTimeMachine),
       body: tabs.isEmpty
           ? _EmptyTabsView()
           : Column(
@@ -257,15 +260,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
-  /// リスト/アンテナ/チャンネルタブは "list:id" / "antenna:id" / "channel:id" 形式のキーを使う
-  String _timelineKey(TabConfigModel tab) {
-    if ((tab.type == AppConstants.tabTypeList ||
-            tab.type == AppConstants.tabTypeAntenna ||
-            tab.type == AppConstants.tabTypeChannel) &&
-        tab.sourceId != null) {
-      return '${tab.type}:${tab.sourceId}';
-    }
-    return tab.type;
+  String _timelineKey(TabConfigModel tab) => timelineTypeOfTab(tab);
+
+  /// タイムマシンの時刻指定ダイアログを開く。TL の初期値は表示中のタブ
+  /// （通知タブ・タブ無しならホームTL）。
+  Future<void> _openTimeMachine() async {
+    final accountId = ref.read(activeAccountProvider)?.id ?? '';
+    final tabs = ref.read(accountTabsProvider(accountId));
+    final idx = _tabController?.index ?? -1;
+    final current = idx >= 0 && idx < tabs.length ? tabs[idx] : null;
+    final initialType =
+        current == null || current.type == AppConstants.tabTypeNotifications
+        ? AppConstants.tabTypeHome
+        : _timelineKey(current);
+
+    final target = await showTimeMachineDialog(
+      context,
+      initialTimelineType: initialType,
+    );
+    if (target == null || !mounted) return;
+    context.push(
+      timeMachineLocation(timelineType: target.timelineType, at: target.at),
+    );
   }
 
   @override

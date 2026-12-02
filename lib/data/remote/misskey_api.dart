@@ -124,11 +124,17 @@ class MisskeyApi {
     int limit = 20,
     String? untilId,
     String? sinceId,
+    // ミリ秒の UNIX 時刻。タイムマシン（任意時刻の TL 表示）の起点に使う。
+    // サーバー側では ID に変換して比較されるため、ID 指定と同じく排他的な境界になる。
+    int? untilDate,
+    int? sinceDate,
     Map<String, dynamic> extraParams = const {},
   }) async {
     final params = <String, dynamic>{'limit': limit, ...extraParams};
     if (untilId != null) params['untilId'] = untilId;
     if (sinceId != null) params['sinceId'] = sinceId;
+    if (untilDate != null) params['untilDate'] = untilDate;
+    if (sinceDate != null) params['sinceDate'] = sinceDate;
 
     return _postList(
       endpoint,

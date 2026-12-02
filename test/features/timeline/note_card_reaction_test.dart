@@ -50,6 +50,8 @@ class _FakeApi extends MisskeyApi {
     int limit = 20,
     String? untilId,
     String? sinceId,
+    int? untilDate,
+    int? sinceDate,
     Map<String, dynamic> extraParams = const {},
   }) async => notes;
 

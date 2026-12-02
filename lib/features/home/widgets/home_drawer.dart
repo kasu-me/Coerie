@@ -14,7 +14,13 @@ import '../../scheduled_notes/scheduled_notes_provider.dart';
 import '../../../shared/widgets/user_avatar.dart';
 
 class HomeDrawer extends ConsumerWidget {
-  const HomeDrawer({super.key});
+  /// タイムマシンの時刻指定ダイアログを開く。
+  ///
+  /// ダイアログはドロワーを閉じた後に出すため、閉じると破棄されるドロワーの
+  /// context ではなく、ホーム画面側（表示中のタブも知っている）に開かせる。
+  final VoidCallback? onOpenTimeMachine;
+
+  const HomeDrawer({super.key, this.onOpenTimeMachine});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -106,6 +112,16 @@ class HomeDrawer extends ConsumerWidget {
                         onTap: () {
                           Navigator.of(context).pop();
                           context.push('/search');
+                        },
+                      ),
+                    if (isVisible(DrawerButtonKey.timeMachine) &&
+                        onOpenTimeMachine != null)
+                      ListTile(
+                        leading: const Icon(Icons.history),
+                        title: const Text('タイムマシン'),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          onOpenTimeMachine!();
                         },
                       ),
                     if (isVisible(DrawerButtonKey.announcements))
