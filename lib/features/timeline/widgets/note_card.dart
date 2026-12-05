@@ -21,6 +21,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/errors/api_error_message.dart';
 import '../../../shared/providers/account_provider.dart';
 import '../../../shared/providers/misskey_api_provider.dart';
+import '../../../shared/providers/note_reaction_change_provider.dart';
 import '../../../shared/providers/settings_provider.dart';
 import 'package:coerie/features/profile/pinned_notes_provider.dart';
 import '../../../core/streaming/streaming_service.dart';
@@ -210,6 +211,7 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
     try {
       final fresh = await api.getNote(widget.note.id);
       if (!mounted) return;
+      final myReactionChanged = fresh.myReaction != _myReaction;
       setState(() {
         _localReactions = Map.from(fresh.reactions);
         _myReaction = fresh.myReaction;
@@ -217,6 +219,11 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
         // 切断中に送信したローカル操作のエコー待ちは届かないためリセットする
         _pendingLocalEvents = 0;
       });
+      // 切断中に別端末で付け外しした自分のリアクションは、一覧へも書き戻さないと
+      // カードが作り直されたときにハイライトが元に戻る。他人のリアクションによる
+      // 件数の変化だけでは書き戻さない（再接続のたびに表示中の全カードが
+      // 一覧を更新することになるため）。
+      if (myReactionChanged) _publishReactionState(widget.note.id);
     } catch (_) {
       // ノートが削除されている等のケースは無視する
     }
@@ -242,6 +249,23 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
       // その操作は書き戻しで反映済みのことがあるため、重ねて数えない。
       if (event.type == 'reacted' && event.reaction == _myReaction) return;
       if (event.type == 'unreacted' && _myReaction == null) return;
+      // 同じノートを表示している別のカード（詳細画面など）がこのデバイスで
+      // 行った操作のエコーで、その結果がすでに書き戻されている場合。
+      // 応答がエコーより先に届くとこの順になる。ここで自前の状態に加算して
+      // 書き戻すと、操作したカードの正しい件数を上書きしてしまうため、
+      // 書き戻し済みの状態に揃えるだけにする。
+      final latest = _container.read(noteReactionChangeProvider);
+      final expected = event.type == 'reacted' ? event.reaction : null;
+      if ((event.type == 'reacted' || event.type == 'unreacted') &&
+          latest != null &&
+          latest.noteId == widget.note.id &&
+          latest.myReaction == expected) {
+        setState(() {
+          _localReactions = Map.of(latest.reactions);
+          _myReaction = latest.myReaction;
+        });
+        return;
+      }
     }
 
     setState(() {
@@ -255,6 +279,28 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
         if (isSelf) _myReaction = null;
       }
     });
+    // 別端末での自分の操作は、一覧へも書き戻さないとカードが作り直されたときに
+    // ハイライトが元に戻る。他人のリアクションは書き戻さない（表示中のノートに
+    // リアクションが付くたびに全一覧が更新され、再描画が増えるため）。
+    if (isSelf &&
+        event.reaction != null &&
+        (event.type == 'reacted' || event.type == 'unreacted')) {
+      _publishReactionState(widget.note.id);
+    }
+  }
+
+  /// 現在のリアクション状態を、ノートを保持している一覧・画面へ書き戻す。
+  ///
+  /// State の破棄後にも呼ばれるため（[_handleReaction] 参照）、ref ではなく
+  /// 控えておいた [_container] を使う。
+  void _publishReactionState(String noteId) {
+    _container
+        .read(noteReactionChangeProvider.notifier)
+        .state = NoteReactionChange(
+      noteId: noteId,
+      reactions: Map.of(_localReactions),
+      myReaction: _myReaction,
+    );
   }
 
   void _onMentionTap(String username, String? host) =>
@@ -335,13 +381,7 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
       // 応答待ちの間にアカウントが切り替わった場合、同じサーバーの別アカウントの
       // タイムラインに自分のリアクションとして書き込まないようにする。
       if (container.read(activeAccountProvider)?.id != accountId) return;
-      container
-          .read(noteReactionChangeProvider.notifier)
-          .state = NoteReactionChange(
-        noteId: noteId,
-        reactions: Map.of(_localReactions),
-        myReaction: _myReaction,
-      );
+      _publishReactionState(noteId);
     }
 
     try {

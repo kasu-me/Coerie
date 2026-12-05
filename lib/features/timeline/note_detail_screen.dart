@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/errors/api_error_message.dart';
 import '../../data/models/note_model.dart';
 import '../../shared/providers/misskey_api_provider.dart';
+import '../../shared/providers/note_reaction_change_provider.dart';
 import '../../shared/providers/word_mute_provider.dart';
 import '../../shared/widgets/scroll_to_top_fab.dart';
 import 'widgets/note_card.dart';
@@ -47,7 +48,11 @@ final _noteRepliesProvider = FutureProvider.autoDispose
 
 class NoteDetailScreen extends ConsumerStatefulWidget {
   final NoteModel note;
-  const NoteDetailScreen({super.key, required this.note});
+
+  /// [note] が notes/show で取得した直後のものか。true なら取り直さない。
+  final bool isFresh;
+
+  const NoteDetailScreen({super.key, required this.note, this.isFresh = false});
 
   @override
   ConsumerState<NoteDetailScreen> createState() => _NoteDetailScreenState();
@@ -55,6 +60,45 @@ class NoteDetailScreen extends ConsumerStatefulWidget {
 
 class _NoteDetailScreenState extends ConsumerState<NoteDetailScreen> {
   final _scrollController = ScrollController();
+
+  /// notes/show で取り直したノート。取得できるまでは渡されたノートを表示する。
+  NoteModel? _freshNote;
+
+  /// 先祖・返信は FutureProvider の取得結果をそのまま表示しており書き戻せないため、
+  /// この画面で受け取ったリアクション操作を表示時に重ねる。
+  final _reactionLog = NoteReactionChangeLog();
+
+  @override
+  void initState() {
+    super.initState();
+    // 先祖・返信は ListView の children として作るので、記録を反映するには
+    // 再描画が必要（スクロールで作り直されたカードは children から状態を取る）。
+    ref.listenManual<NoteReactionChange?>(noteReactionChangeProvider, (
+      prev,
+      next,
+    ) {
+      if (next != null) setState(() => _reactionLog.record(next));
+    });
+    if (!widget.isFresh) _refetchNote();
+  }
+
+  /// 渡されたノートは、自分のリアクションを含め最新とは限らないため取り直す。
+  ///
+  /// タイムラインで埋め込まれている引用先には、Misskey が myReaction を付けない
+  /// （まとめて取得する際に自分のリアクションを引くのは、外側のノートと
+  /// 引用なしリノートの中身だけ）。また通知などの一覧が保持するノートは
+  /// 取得した時点のままで、その後のリアクションが反映されていない。
+  Future<void> _refetchNote() async {
+    final api = ref.read(misskeyApiProvider);
+    if (api == null) return;
+    try {
+      final fresh = await api.getNote(widget.note.id);
+      if (!mounted) return;
+      setState(() => _freshNote = fresh);
+    } catch (_) {
+      // 削除済みなどで取得できない場合は、渡されたノートのまま表示する
+    }
+  }
 
   @override
   void dispose() {
@@ -64,7 +108,8 @@ class _NoteDetailScreenState extends ConsumerState<NoteDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final note = widget.note;
+    // 取り直しの応答より後に行った操作は記録の方が新しいので、記録を優先する
+    final note = _reactionLog.apply(_freshNote ?? widget.note);
     // 返信でないノートは先祖を辿る必要がないため、プロバイダーを生成しない
     final rootReplyId = note.reply?.id;
     final ancestorsAsync = rootReplyId == null
@@ -86,7 +131,10 @@ class _NoteDetailScreenState extends ConsumerState<NoteDetailScreen> {
                 .map<Widget>(
                   (n) => Opacity(
                     opacity: 0.55,
-                    child: NoteCard(note: n, navigatable: true),
+                    child: NoteCard(
+                      note: _reactionLog.apply(n),
+                      navigatable: true,
+                    ),
                   ),
                 )
                 .toList(),
@@ -124,7 +172,10 @@ class _NoteDetailScreenState extends ConsumerState<NoteDetailScreen> {
                     .map(
                       (r) => Padding(
                         padding: const EdgeInsets.only(left: 16),
-                        child: NoteCard(note: r, navigatable: true),
+                        child: NoteCard(
+                          note: _reactionLog.apply(r),
+                          navigatable: true,
+                        ),
                       ),
                     )
                     .toList(),

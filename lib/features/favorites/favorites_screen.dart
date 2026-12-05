@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/note_model.dart';
 import '../../shared/mixins/infinite_scroll_mixin.dart';
 import '../../shared/providers/misskey_api_provider.dart';
+import '../../shared/providers/note_reaction_change_provider.dart';
 import '../../shared/providers/paged_notifier.dart';
 import '../../shared/providers/word_mute_provider.dart';
 import '../timeline/widgets/note_card.dart';
@@ -12,7 +13,18 @@ class _FavoritesNotifier extends PagedNotifier<FavoriteModel> {
   final Ref _ref;
 
   _FavoritesNotifier(this._ref) {
+    listenReactionChanges(_ref);
     fetch();
+  }
+
+  @override
+  FavoriteModel? applyReactionChange(
+    FavoriteModel item,
+    NoteReactionChange change,
+  ) {
+    final note = change.applyTo(item.note);
+    if (note == null) return null;
+    return FavoriteModel(id: item.id, note: note);
   }
 
   @override

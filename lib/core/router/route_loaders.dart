@@ -205,7 +205,7 @@ class _NoteLoaderState extends ConsumerState<NoteLoader> {
             message: 'ノートの読み込みに失敗しました: ${snapshot.error}',
           );
         }
-        return NoteDetailScreen(note: snapshot.data!);
+        return NoteDetailScreen(note: snapshot.data!, isFresh: true);
       },
     );
   }

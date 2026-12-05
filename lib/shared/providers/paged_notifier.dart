@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/errors/api_error_message.dart';
+import 'note_reaction_change_provider.dart';
 
 /// untilId でページングする一覧の共通状態。
 class PagedState<T> {
@@ -61,6 +62,29 @@ abstract class PagedNotifier<T> extends StateNotifier<PagedState<T>> {
   /// サーバーが件数で切った後に要素を間引くエンドポイントでは、続きがあっても
   /// ページサイズ未満で返るため、0件になるまで続きありとみなすよう上書きする。
   bool hasMoreAfter(List<T> fetched) => fetched.length >= pageSize;
+
+  /// [item] に自分のリアクション操作の結果 [change] を反映したものを返す。
+  /// 関係しなければ null。ノートを含む一覧だけが上書きする。
+  @protected
+  T? applyReactionChange(T item, NoteReactionChange change) => null;
+
+  /// リアクション操作の書き戻しを購読する。ノートを含む一覧のコンストラクタで呼ぶ。
+  ///
+  /// NoteCard はスクロールで作り直されるたびに一覧の要素から状態を初期化するため、
+  /// 書き戻さないと付けたリアクションが表示から消える。
+  @protected
+  void listenReactionChanges(Ref ref) {
+    ref.listen<NoteReactionChange?>(noteReactionChangeProvider, (prev, next) {
+      if (next == null || !mounted) return;
+      final updated = NoteReactionChange.applyToItems(
+        state.items,
+        (item) => applyReactionChange(item, next),
+      );
+      if (updated == null) return;
+      // copyWith は error を省略すると消すため、エラー表示中でも維持されるよう渡す。
+      state = state.copyWith(items: updated, error: state.error);
+    });
+  }
 
   /// リクエスト世代。[refresh] のたびに増分する。
   ///

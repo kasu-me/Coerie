@@ -7,6 +7,7 @@ import '../../data/models/note_model.dart';
 import '../../shared/providers/account_provider.dart';
 import '../../shared/providers/account_tabs_provider.dart';
 import '../../shared/providers/misskey_api_provider.dart';
+import '../../shared/providers/note_reaction_change_provider.dart';
 import '../../shared/providers/word_mute_provider.dart';
 import '../timeline/timeline_provider.dart';
 import '../timeline/timeline_source.dart';
@@ -296,27 +297,9 @@ class TimeMachineNotifier extends StateNotifier<TimeMachineState> {
   }
 
   void _applyReactionChange(NoteReactionChange change) {
-    NoteModel apply(NoteModel note) => note.copyWith(
-      reactions: change.reactions,
-      myReaction: change.myReaction,
-    );
-
-    var found = false;
-    List<NoteModel> update(List<NoteModel> notes) => notes.map((note) {
-      if (note.id == change.noteId) {
-        found = true;
-        return apply(note);
-      }
-      if (note.renote?.id == change.noteId) {
-        found = true;
-        return note.copyWith(renote: apply(note.renote!));
-      }
-      return note;
-    }).toList();
-
-    final newer = update(state.newer);
-    final older = update(state.older);
-    if (!found) return;
+    final newer = change.applyToNotes(state.newer);
+    final older = change.applyToNotes(state.older);
+    if (newer == null && older == null) return;
     state = state.copyWith(newer: newer, older: older);
   }
 

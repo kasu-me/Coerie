@@ -28,6 +28,7 @@ import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/user_avatar.dart';
 import '../../shared/widgets/user_name_text.dart';
 import '../../shared/providers/paged_notifier.dart';
+import '../../shared/providers/note_reaction_change_provider.dart';
 import '../../shared/providers/custom_emoji_provider.dart';
 import '../../shared/providers/settings_provider.dart';
 import '../../shared/utils/color_utils.dart';
@@ -85,8 +86,13 @@ class _ProfileNotesNotifier extends PagedNotifier<NoteModel> {
     this.withFiles = false,
     this.withReplies = false,
   }) {
+    listenReactionChanges(_ref);
     fetch();
   }
+
+  @override
+  NoteModel? applyReactionChange(NoteModel item, NoteReactionChange change) =>
+      change.applyTo(item);
 
   @override
   String cursorOf(NoteModel item) => item.id;
@@ -134,7 +140,18 @@ class _ProfileReactionsNotifier extends PagedNotifier<NoteReactionModel> {
   final String userId;
 
   _ProfileReactionsNotifier(this._ref, this.userId) {
+    listenReactionChanges(_ref);
     fetch();
+  }
+
+  @override
+  NoteReactionModel? applyReactionChange(
+    NoteReactionModel item,
+    NoteReactionChange change,
+  ) {
+    final note = change.applyTo(item.note);
+    if (note == null) return null;
+    return NoteReactionModel(id: item.id, type: item.type, note: note);
   }
 
   /// カーソルはノートIDではなくリアクションレコードのID。
@@ -308,6 +325,10 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody>
   late bool _isFollowed;
   bool _isLoadingAction = false;
 
+  /// ピン留め投稿へのリアクション操作の記録。ピン留めは FutureProvider の
+  /// 取得結果をそのまま表示しており書き戻せないため、表示時に重ねる。
+  final _pinnedReactionLog = NoteReactionChangeLog();
+
   @override
   void initState() {
     super.initState();
@@ -323,6 +344,14 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody>
     _isBlocking = widget.user.isBlocking;
     _isMuted = widget.user.isMuted;
     _isFollowed = widget.user.isFollowed;
+    // 記録はカードの生成時に引くため、ここで再描画する必要はない。
+    // 表示中のカードは自身の状態を持っている。
+    ref.listenManual<NoteReactionChange?>(noteReactionChangeProvider, (
+      prev,
+      next,
+    ) {
+      if (next != null) _pinnedReactionLog.record(next);
+    });
   }
 
   void _onTabChanged() {
@@ -1377,7 +1406,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody>
         SliverList(
           delegate: SliverChildBuilderDelegate(
             (context, i) => NoteCard(
-              note: pinnedNotes[i],
+              note: _pinnedReactionLog.apply(pinnedNotes[i]),
               pinnedByUser: widget.user,
               onPinnedChanged: () =>
                   ref.invalidate(pinnedNotesProvider(widget.userId)),

@@ -6,6 +6,7 @@ import '../../data/models/user_model.dart';
 import '../../data/remote/misskey_api.dart';
 import '../../shared/providers/account_provider.dart';
 import '../../shared/providers/misskey_api_provider.dart';
+import '../../shared/providers/note_reaction_change_provider.dart';
 import '../../shared/providers/word_mute_provider.dart';
 
 /// 原因を特定できなかった検索失敗の表示文言。
@@ -108,7 +109,14 @@ class NoteSearchNotifier extends StateNotifier<NoteSearchState> {
   /// カーソルが進まず、同じページを取り続けて追加読み込みが空回りする。
   String? _lastFetchedId;
 
-  NoteSearchNotifier(this._ref) : super(const NoteSearchState());
+  NoteSearchNotifier(this._ref) : super(const NoteSearchState()) {
+    // NoteCard はスクロールで作り直されるたびに検索結果から状態を初期化するため、
+    // 書き戻さないと付けたリアクションが表示から消える。
+    _ref.listen<NoteReactionChange?>(noteReactionChangeProvider, (prev, next) {
+      final notes = next?.applyToNotes(state.notes);
+      if (notes != null) state = state.copyWith(notes: notes);
+    });
+  }
 
   /// ワードミュートに一致するノートを取り除きつつ、カーソルを進める。
   List<NoteModel> _acceptNotes(List<NoteModel> fetched) {
@@ -411,7 +419,13 @@ class TagNoteSearchNotifier extends StateNotifier<TagNoteSearchState> {
   // リクエスト世代トークン（[NoteSearchNotifier] と同様、古い応答の破棄用）。
   int _requestId = 0;
 
-  TagNoteSearchNotifier(this._ref) : super(const TagNoteSearchState());
+  TagNoteSearchNotifier(this._ref) : super(const TagNoteSearchState()) {
+    // 書き戻しの理由は [NoteSearchNotifier] と同じ。
+    _ref.listen<NoteReactionChange?>(noteReactionChangeProvider, (prev, next) {
+      final notes = next?.applyToNotes(state.notes);
+      if (notes != null) state = state.copyWith(notes: notes);
+    });
+  }
 
   Future<void> search(String tag) async {
     final trimmed = tag.trim().replaceAll('#', '');

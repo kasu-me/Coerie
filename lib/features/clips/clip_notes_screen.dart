@@ -8,6 +8,7 @@ import '../../data/models/clip_model.dart';
 import '../../data/models/note_model.dart';
 import '../../shared/mixins/infinite_scroll_mixin.dart';
 import '../../shared/providers/misskey_api_provider.dart';
+import '../../shared/providers/note_reaction_change_provider.dart';
 import '../../shared/providers/paged_notifier.dart';
 import '../../shared/providers/word_mute_provider.dart';
 import '../timeline/widgets/note_card.dart';
@@ -25,8 +26,13 @@ class _ClipNotesNotifier extends PagedNotifier<NoteModel> {
   final String clipId;
 
   _ClipNotesNotifier(this._ref, this.clipId) {
+    listenReactionChanges(_ref);
     fetch();
   }
+
+  @override
+  NoteModel? applyReactionChange(NoteModel item, NoteReactionChange change) =>
+      change.applyTo(item);
 
   @override
   String get errorFallback => 'クリップの中身を取得できませんでした';

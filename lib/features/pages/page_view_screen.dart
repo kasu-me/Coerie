@@ -10,6 +10,7 @@ import '../../data/models/page_model.dart';
 import '../../shared/providers/account_provider.dart';
 import '../../shared/providers/custom_emoji_provider.dart';
 import '../../shared/providers/misskey_api_provider.dart';
+import '../../shared/providers/note_reaction_change_provider.dart';
 import '../../shared/providers/settings_provider.dart';
 import '../../shared/utils/emoji_utils.dart';
 import '../../shared/utils/format_utils.dart';
@@ -61,6 +62,12 @@ class _PageViewScreenState extends ConsumerState<PageViewScreen> {
     super.initState();
     _page = widget.initialPage;
     _load();
+    ref.listenManual<NoteReactionChange?>(noteReactionChangeProvider, (
+      prev,
+      next,
+    ) {
+      if (next != null) _noteCache?.applyReactionChange(next);
+    });
   }
 
   /// 他インスタンスのページを開いている（未認証アクセス）かどうか。

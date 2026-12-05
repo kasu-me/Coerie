@@ -6,6 +6,7 @@ import '../../../data/models/drive_file_model.dart';
 import '../../../data/models/note_model.dart';
 import '../../../data/models/page_model.dart';
 import '../../../data/remote/misskey_api.dart';
+import '../../../shared/providers/note_reaction_change_provider.dart';
 import '../../../shared/utils/emoji_utils.dart';
 import '../../../shared/widgets/image_viewer_screen.dart';
 import '../../../shared/widgets/mfm_content.dart';
@@ -36,6 +37,18 @@ class PageNoteCache {
         return null;
       }
     });
+  }
+
+  /// 保持中のノートへリアクション操作の結果を反映する。
+  ///
+  /// 埋め込みノートのカードはスクロールで作り直されるたびにここから
+  /// 読み直すため、反映しないと付けたリアクションが表示から消える。
+  void applyReactionChange(NoteReactionChange change) {
+    for (final entry in _futures.entries.toList()) {
+      _futures[entry.key] = entry.value.then(
+        (note) => note == null ? null : (change.applyTo(note) ?? note),
+      );
+    }
   }
 }
 
