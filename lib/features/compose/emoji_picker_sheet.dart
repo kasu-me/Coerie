@@ -208,11 +208,7 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet>
     _buildCustomCategories(availableEmojis);
 
     if (_query.isNotEmpty) {
-      final filtered = availableEmojis.where((e) {
-        final name = e.name.toLowerCase();
-        return name.contains(_query) ||
-            e.aliases.any((a) => a.toLowerCase().contains(_query));
-      }).toList();
+      final filtered = searchCustomEmojis(availableEmojis, _query);
       return _customEmojiGrid(filtered, scrollController);
     }
 

@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import '../../data/models/custom_emoji_model.dart';
+
 /// 文字列が「絵文字一文字」（単一の書記素クラスタかつ絵文字を含む）かどうかを判定する。
 /// 検索欄に絵文字そのものが入力されたケースを検出するために使用する。
 bool isSingleEmoji(String text) {
@@ -25,6 +27,41 @@ bool _isEmojiRune(int r) {
       r == 0x303D ||
       r == 0x3030 ||
       (r >= 0x3297 && r <= 0x3299); // ㊗ ㊙
+}
+
+/// カスタム絵文字を [query] で絞り込み、一致の度合いが高い順に並べて返す。
+///
+/// 順位は 名前の前方一致 → 別名の前方一致 → 名前の部分一致 → 別名の部分一致。
+/// 同じ順位の中では [emojis] の並び（サーバーの一覧順）を保つ。
+/// 大文字・小文字は区別しない。
+///
+/// [matchAliases] が false のときは別名を検索対象にしない。
+List<CustomEmojiModel> searchCustomEmojis(
+  Iterable<CustomEmojiModel> emojis,
+  String query, {
+  bool matchAliases = true,
+}) {
+  final q = query.toLowerCase();
+  // List.sort は安定ソートが保証されないため、順位ごとのバケットに振り分けて
+  // 同順位内の元の並びを保つ。
+  final buckets = List.generate(4, (_) => <CustomEmojiModel>[]);
+  for (final e in emojis) {
+    final rank = _customEmojiMatchRank(e, q, matchAliases);
+    if (rank != null) buckets[rank].add(e);
+  }
+  return [for (final b in buckets) ...b];
+}
+
+int? _customEmojiMatchRank(CustomEmojiModel e, String q, bool matchAliases) {
+  final name = e.name.toLowerCase();
+  if (name.startsWith(q)) return 0;
+  final aliases = matchAliases
+      ? e.aliases.map((a) => a.toLowerCase()).toList()
+      : const <String>[];
+  if (aliases.any((a) => a.startsWith(q))) return 1;
+  if (name.contains(q)) return 2;
+  if (aliases.any((a) => a.contains(q))) return 3;
+  return null;
 }
 
 /// カスタム絵文字の名前から画像URLを解決する。

@@ -1050,11 +1050,14 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
       return;
     }
     final emojis = ref.read(customEmojisProvider).value ?? [];
-    final q = partial.toLowerCase();
-    final suggestions = emojis
-        .where((e) => e.name.toLowerCase().contains(q))
-        .take(20)
-        .toList();
+    // 件数を絞る前に並べ替える。先に絞ると、一覧の後ろにある前方一致の絵文字が
+    // 部分一致の絵文字に押し出されて候補から漏れる。
+    // 別名を対象にしないのは、`:` に続けて打つのは挿入される名前そのものであるため。
+    final suggestions = searchCustomEmojis(
+      emojis,
+      partial,
+      matchAliases: false,
+    ).take(20).toList();
     _userSuggestDebounce?.cancel();
     _userSuggestSeq++;
     setState(() {
