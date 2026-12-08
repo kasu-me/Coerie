@@ -655,14 +655,17 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
             child: InstanceTicker(instance: instance, host: note.user.host),
           )
         : null;
-    final tickerBelowRenoteHeader = widget.renoteUser != null;
+    // 「○○がリノート」「○○が引用」のような誰の行為かを示すヘッダーは、
+    // カードの見出しとして一番上に置き、ティッカーはノート作者の所属として本文側に寄せる。
+    final tickerBelowHeader =
+        widget.renoteUser != null || widget.notifiedBy != null;
 
     final card = Card(
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           12,
-          instanceTicker != null && !tickerBelowRenoteHeader
+          instanceTicker != null && !tickerBelowHeader
               ? 16
               : widget.renoteUser != null ||
                     note.reply != null ||
@@ -677,7 +680,7 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (instanceTicker != null && !tickerBelowRenoteHeader)
+            if (instanceTicker != null && !tickerBelowHeader)
               instanceTicker,
             // ピン留めヘッダー
             if (widget.pinnedByUser != null)
@@ -815,7 +818,7 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
                   ],
                 ),
               ),
-            if (instanceTicker != null && tickerBelowRenoteHeader)
+            if (instanceTicker != null && tickerBelowHeader)
               instanceTicker,
             // 返信先ヘッダー
             if (note.reply != null)

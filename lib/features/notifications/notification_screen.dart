@@ -348,17 +348,22 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen>
               color: isUnread
                   ? theme.colorScheme.primaryContainer.withAlpha(60)
                   : Colors.transparent,
-              child: NoteCard(
-                // 新着の先頭挿入で別の通知のカードの State を使い回さないよう通知IDで固定する
-                key: ValueKey(notification.id),
-                note: note!,
-                notifiedBy: notification.user == null
-                    ? null
-                    : (
-                        user: notification.user!,
-                        icon: _NotificationTile._typeIcon(notification.type),
-                        suffix: _noteCardLabel(notification.type),
-                      ),
+              // カードの margin だけでは通知間の区切り線にカードの縁が近接して窮屈に見えるため、
+              // 区切り線との間に余白を足す。
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: NoteCard(
+                  // 新着の先頭挿入で別の通知のカードの State を使い回さないよう通知IDで固定する
+                  key: ValueKey(notification.id),
+                  note: note!,
+                  notifiedBy: notification.user == null
+                      ? null
+                      : (
+                          user: notification.user!,
+                          icon: _NotificationTile._typeIcon(notification.type),
+                          suffix: _noteCardLabel(notification.type),
+                        ),
+                ),
               ),
             );
           }
