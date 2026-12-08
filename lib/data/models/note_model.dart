@@ -78,6 +78,17 @@ class NoteModel {
     this.channel,
   });
 
+  /// 引用なしのリノート（中身のノートを包んでいるだけ）か。
+  ///
+  /// Misskey 本体の isPureRenote と同じ条件。本文が無くても CW・添付・アンケートの
+  /// いずれかがあれば、それは引用として投稿されたノートなので含めない。
+  bool get isPureRenote =>
+      renote != null &&
+      text == null &&
+      cw == null &&
+      files.isEmpty &&
+      poll == null;
+
   /// [viewerUserId] のユーザーがこのノートをリノートできるか。
   ///
   /// フォロワー限定は本人のノートだけ、ダイレクトは誰もリノートできない。

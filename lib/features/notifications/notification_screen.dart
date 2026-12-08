@@ -9,13 +9,16 @@ import '../../core/streaming/streaming_service.dart';
 import '../../data/models/note_model.dart';
 import '../../data/models/notification_model.dart';
 import '../profile/follow_requests_sheet.dart';
+import '../timeline/widgets/note_card.dart';
 import '../../shared/providers/custom_emoji_provider.dart';
 import '../../shared/providers/account_provider.dart';
+import '../../shared/providers/note_reaction_change_provider.dart';
 import '../../shared/providers/notifications_badge_provider.dart';
 import '../../shared/providers/notifications_tab_visibility_provider.dart';
 import '../../shared/providers/misskey_api_provider.dart';
 import '../../shared/providers/settings_provider.dart';
 import '../../shared/utils/emoji_utils.dart';
+import '../../shared/widgets/mfm_content.dart';
 import '../../shared/widgets/reaction_image.dart';
 import '../../shared/widgets/scroll_to_top_fab.dart';
 import '../../shared/utils/format_utils.dart';
@@ -44,6 +47,9 @@ class _NotificationsNotifier extends PagedNotifier<NotificationModel> {
   String? _newestRawId;
 
   _NotificationsNotifier(this._ref) {
+    // 引用・返信・メンションはノートカードで表示しており、カードはスクロールで
+    // 作り直されるたびに一覧の通知から状態を初期化するため、操作結果を書き戻す。
+    listenReactionChanges(_ref);
     fetch();
     _subscribeStream();
     _ref.listen<StreamingService?>(streamingServiceProvider, (prev, next) {
@@ -102,6 +108,17 @@ class _NotificationsNotifier extends PagedNotifier<NotificationModel> {
     } catch (_) {
       // 取得失敗は無視（次の更新で補完される）
     }
+  }
+
+  @override
+  NotificationModel? applyReactionChange(
+    NotificationModel item,
+    NoteReactionChange change,
+  ) {
+    final note = item.note;
+    if (note == null) return null;
+    final applied = change.applyTo(note);
+    return applied == null ? null : item.copyWithNote(applied);
   }
 
   @override
@@ -284,6 +301,26 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen>
           }
           final notification = state.items[index];
           final note = notification.note;
+          if (_isNoteCardItem(state.items, index)) {
+            final theme = Theme.of(context);
+            return ColoredBox(
+              color: notification.isRead
+                  ? Colors.transparent
+                  : theme.colorScheme.primaryContainer.withAlpha(60),
+              child: NoteCard(
+                // 新着の先頭挿入で別の通知のカードの State を使い回さないよう通知IDで固定する
+                key: ValueKey(notification.id),
+                note: note!,
+                notifiedBy: notification.user == null
+                    ? null
+                    : (
+                        user: notification.user!,
+                        icon: _NotificationTile._typeIcon(notification.type),
+                        suffix: _noteCardLabel(notification.type),
+                      ),
+              ),
+            );
+          }
           final emojiResolver = EmojiResolver(
             reactionEmojis: note?.reactionEmojis ?? const {},
             noteEmojis: note?.emojis ?? const {},
@@ -307,6 +344,23 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen>
   }
 }
 
+/// Misskey Web 版と同じく、相手のノートそのものが通知の中身になる種類は
+/// タイムラインと同じノートカードで表示し、その場でリアクションや返信をできるようにする。
+const _noteCardTypes = {'quote', 'reply', 'mention'};
+
+bool _isNoteCardItem(List<NotificationModel> items, int index) {
+  if (index < 0 || index >= items.length) return false;
+  final n = items[index];
+  return n.note != null && _noteCardTypes.contains(n.type);
+}
+
+String _noteCardLabel(String type) => switch (type) {
+  'quote' => ' が引用',
+  'reply' => ' が返信',
+  'mention' => ' がメンション',
+  _ => '',
+};
+
 // ---- Tile ----
 
 class _NotificationTile extends ConsumerWidget {
@@ -326,6 +380,10 @@ class _NotificationTile extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final n = notification;
     final previewNote = _previewNoteOf(n);
+    // 他人のノートの CW は、通知一覧で中身が見えてしまわないよう注釈だけにする。
+    // 自分のノート（リアクション・リノートされた側）は内容を知っているので本文を出す。
+    final hideByCw =
+        previewNote?.cw != null && previewNote!.user.id != profileOwnerId;
 
     return InkWell(
       onTap: () {
@@ -476,7 +534,16 @@ class _NotificationTile extends ConsumerWidget {
                         ),
                       ),
                   ],
-                  if (previewNote?.text != null) ...[
+                  if (hideByCw) ...[
+                    const SizedBox(height: 4),
+                    _CwNotice(
+                      cw: previewNote.cw!,
+                      emojiResolver: emojiResolver,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.outline,
+                      ),
+                    ),
+                  ] else if (previewNote?.text != null) ...[
                     const SizedBox(height: 4),
                     Text(
                       previewNote!.text!,
@@ -487,7 +554,8 @@ class _NotificationTile extends ConsumerWidget {
                       ),
                     ),
                   ],
-                  if (previewNote != null &&
+                  if (!hideByCw &&
+                      previewNote != null &&
                       previewNote.files.any((f) => f.isImage)) ...[
                     const SizedBox(height: 6),
                     _ImagePreviews(note: previewNote),
@@ -539,7 +607,8 @@ class _NotificationTile extends ConsumerWidget {
     'followRequestAccepted' ||
     'receiveFollowRequest' => Icons.person_add,
     'mention' || 'reply' => Icons.reply,
-    'renote' || 'renote:grouped' || 'quote' => Icons.repeat,
+    'renote' || 'renote:grouped' => Icons.repeat,
+    'quote' => Icons.format_quote,
     'reaction' || 'reaction:grouped' => Icons.add_reaction_outlined,
     'login' => Icons.login,
     'createToken' => Icons.vpn_key,
@@ -599,6 +668,47 @@ class _ReactionEmoji extends StatelessWidget {
       imageUrl: twemojiUrl(reactionKey),
       size: size,
       fallback: fallback,
+    );
+  }
+}
+
+/// 本文の代わりに出す CW の注釈。
+///
+/// 通知からは展開させず、中身はタップ先のノート詳細で開いてもらう。
+/// 注釈は1行の想定なので、装飾は解釈しない plain モードで省略可能にしている。
+class _CwNotice extends StatelessWidget {
+  final String cw;
+  final EmojiResolver emojiResolver;
+  final TextStyle? style;
+
+  const _CwNotice({
+    required this.cw,
+    required this.emojiResolver,
+    this.style,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final iconSize = (style?.fontSize ?? 14) + 2;
+    return Row(
+      children: [
+        Icon(
+          Icons.warning_amber_rounded,
+          size: iconSize,
+          color: style?.color ?? Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: MfmContent(
+            text: cw,
+            emojiResolver: emojiResolver,
+            style: style,
+            plain: true,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
     );
   }
 }

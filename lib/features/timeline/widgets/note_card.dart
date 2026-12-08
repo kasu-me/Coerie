@@ -59,6 +59,9 @@ import '../../../shared/widgets/user_name_text.dart';
 /// （Unicode 絵文字、または `:name@.:` / `:name@host:`）。
 typedef NoteReactedBy = ({UserModel user, String reaction});
 
+/// [NoteCard.notifiedBy] の型。通知欄でカードの上に「[user][suffix]」を出す。
+typedef NoteNotifiedBy = ({UserModel user, IconData icon, String suffix});
+
 /// ノート1件を表示する。
 ///
 /// 引用なしリノートはラッパーではなく中身のノートを描画するため、
@@ -73,6 +76,9 @@ class NoteCard extends ConsumerWidget {
   /// 「〇〇 がリアクション」ヘッダーに出すユーザーとリアクションのキー。
   /// プロフィールのリアクション一覧で使う。
   final NoteReactedBy? reactedBy;
+
+  /// 「〇〇 が引用」などの通知ヘッダー。通知欄で使う。
+  final NoteNotifiedBy? notifiedBy;
   final VoidCallback? onPinnedChanged;
   final VoidCallback? onUnfavorited;
   final Widget? trailing;
@@ -87,6 +93,7 @@ class NoteCard extends ConsumerWidget {
     this.navigatable = true,
     this.pinnedByUser,
     this.reactedBy,
+    this.notifiedBy,
     this.onPinnedChanged,
     this.onUnfavorited,
     this.trailing,
@@ -95,9 +102,8 @@ class NoteCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // 引用なしリノート（本文が無く renote だけがある）は、中身のノートを
-    // 描画してリノート情報をヘッダーとして添える。
-    if (note.text == null && note.renote != null) {
+    // 引用なしリノートは、中身のノートを描画してリノート情報をヘッダーとして添える。
+    if (note.isPureRenote) {
       final activeAccount = ref.read(activeAccountProvider);
       return _NoteCardBody(
         note: note.renote!,
@@ -107,6 +113,7 @@ class NoteCard extends ConsumerWidget {
         renoteWrapperNoteId: note.id,
         renoteVisibility: note.visibility,
         reactedBy: reactedBy,
+        notifiedBy: notifiedBy,
         contextChannelId: contextChannelId,
       );
     }
@@ -116,6 +123,7 @@ class NoteCard extends ConsumerWidget {
       navigatable: navigatable,
       pinnedByUser: pinnedByUser,
       reactedBy: reactedBy,
+      notifiedBy: notifiedBy,
       onPinnedChanged: onPinnedChanged,
       onUnfavorited: onUnfavorited,
       trailing: trailing,
@@ -133,6 +141,7 @@ class _NoteCardBody extends ConsumerStatefulWidget {
   final String? renoteVisibility;
   final UserModel? pinnedByUser;
   final NoteReactedBy? reactedBy;
+  final NoteNotifiedBy? notifiedBy;
   final VoidCallback? onPinnedChanged;
   final VoidCallback? onUnfavorited;
   final Widget? trailing;
@@ -146,6 +155,7 @@ class _NoteCardBody extends ConsumerStatefulWidget {
     this.renoteVisibility,
     this.pinnedByUser,
     this.reactedBy,
+    this.notifiedBy,
     this.onPinnedChanged,
     this.onUnfavorited,
     this.trailing,
@@ -657,7 +667,8 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
               : widget.renoteUser != null ||
                     note.reply != null ||
                     widget.pinnedByUser != null ||
-                    widget.reactedBy != null
+                    widget.reactedBy != null ||
+                    widget.notifiedBy != null
               ? 4
               : 12,
           12,
@@ -684,6 +695,30 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
                       child: UserNameText(
                         widget.pinnedByUser!,
                         suffix: ' がピン留め',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.secondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            // 通知ヘッダー
+            if (widget.notifiedBy case final notifiedBy?)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      notifiedBy.icon,
+                      size: 14,
+                      color: theme.colorScheme.secondary,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: UserNameText(
+                        notifiedBy.user,
+                        suffix: notifiedBy.suffix,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.secondary,
                         ),
@@ -1074,9 +1109,7 @@ class _QuotedNote extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final displayNote = (note.text == null && note.renote != null)
-        ? note.renote!
-        : note;
+    final displayNote = note.isPureRenote ? note.renote! : note;
     // 展開状態は引用元ノートIDで共有する。同じノートを TL 上で単体表示したときと
     // 開閉状態が揃うので、片方で読んだ CW をもう片方で再度開く手間がない。
     final cwExpanded = ref.watch(

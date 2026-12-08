@@ -42,6 +42,19 @@ class NotificationModel {
 
   bool get isGrouped => type == 'reaction:grouped' || type == 'renote:grouped';
 
+  NotificationModel copyWithNote(NoteModel note) => NotificationModel(
+    id: id,
+    type: type,
+    createdAt: createdAt,
+    isRead: isRead,
+    user: user,
+    note: note,
+    reaction: reaction,
+    achievement: achievement,
+    groupedReactions: groupedReactions,
+    groupedUsers: groupedUsers,
+  );
+
   factory NotificationModel.fromJson(
     Map<String, dynamic> json, {
     String host = '',
