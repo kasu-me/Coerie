@@ -1414,7 +1414,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody>
             childCount: pinnedNotes.length,
           ),
         ),
-        const SliverToBoxAdapter(child: Divider(height: 1)),
+        const SliverToBoxAdapter(child: Divider(height: 24)),
       ],
       if (state.items.isEmpty && !state.isLoading && pinnedNotes.isEmpty)
         SliverToBoxAdapter(
