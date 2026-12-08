@@ -41,6 +41,7 @@ import 'emoji_picker_sheet.dart';
 import '../../shared/utils/emoji_utils.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/custom_emoji_detail_sheet.dart';
+import '../../shared/widgets/cw_bar.dart';
 import '../../shared/widgets/mfm_content.dart';
 import '../../shared/widgets/user_avatar.dart';
 
@@ -2114,8 +2115,20 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
                   ),
                 ),
 
-              // CW入力エリア
-              if (_cwEnabled)
+              // CW入力エリア / CWプレビュー
+              // 空の警告文言は投稿時に送らないので、プレビューでも出さない。
+              if (_cwEnabled && _showPreview && _cwController.text.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: CwBar(
+                    cw: _cwController.text,
+                    emojiResolver: EmojiResolver(
+                      instanceEmojis: ref.watch(customEmojiUrlMapProvider),
+                    ),
+                    enableAnimations: true,
+                  ),
+                )
+              else if (_cwEnabled && !_showPreview)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                   child: TextField(

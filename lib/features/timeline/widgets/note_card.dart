@@ -48,6 +48,7 @@ import '../../../shared/widgets/user_list_sheet.dart';
 import '../../../shared/widgets/api_error_snack_bar.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/custom_emoji_detail_sheet.dart';
+import '../../../shared/widgets/cw_bar.dart';
 import '../../../shared/widgets/instance_ticker.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../../../shared/widgets/user_name_text.dart';
@@ -862,11 +863,15 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
             if (note.cw != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: _CwBar(
-                  noteId: note.id,
+                child: CwBar(
                   cw: note.cw!,
                   expanded: cwExpanded,
+                  onTap: () =>
+                      ref.read(cwExpandProvider.notifier).toggle(note.id),
                   emojiResolver: emojiResolver,
+                  enableAnimations: settings.mfmAnimation,
+                  onMentionTap: _onMentionTap,
+                  onEmojiLongPress: onEmojiLongPress,
                 ),
               ),
 
@@ -1052,71 +1057,6 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
   }
 }
 
-// ---- CW（注釈）バー ----
-class _CwBar extends ConsumerWidget {
-  final String noteId;
-  final String cw;
-  final bool expanded;
-  final EmojiResolver emojiResolver;
-
-  const _CwBar({
-    required this.noteId,
-    required this.cw,
-    required this.expanded,
-    required this.emojiResolver,
-  });
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    return InkWell(
-      borderRadius: BorderRadius.circular(6),
-      onTap: () => ref.read(cwExpandProvider.notifier).toggle(noteId),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: theme.colorScheme.outlineVariant),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.warning_amber_outlined,
-              size: 14,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: MfmContent(
-                text: cw,
-                emojiResolver: emojiResolver,
-                plain: true,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              expanded ? '折りたたむ' : '表示',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.primary,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            Icon(
-              expanded ? Icons.expand_less : Icons.expand_more,
-              size: 14,
-              color: theme.colorScheme.primary,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 // ---- 引用ノート埋め込みウィジェット ----
 class _QuotedNote extends ConsumerWidget {
   final NoteModel note;
@@ -1188,11 +1128,14 @@ class _QuotedNote extends ConsumerWidget {
             if (displayNote.cw != null)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: _CwBar(
-                  noteId: displayNote.id,
+                child: CwBar(
                   cw: displayNote.cw!,
                   expanded: cwExpanded,
+                  onTap: () => ref
+                      .read(cwExpandProvider.notifier)
+                      .toggle(displayNote.id),
                   emojiResolver: emojiResolver,
+                  onMentionTap: onMentionTap,
                 ),
               ),
             if (displayNote.text != null && showContent)
