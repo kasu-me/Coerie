@@ -65,10 +65,9 @@ class HomeAppBar extends ConsumerWidget implements PreferredSizeWidget {
                 )
               : const Icon(Icons.notifications_outlined),
           tooltip: '通知',
-          onPressed: () {
-            ref.read(notificationsBadgeProvider(accountId).notifier).clear();
-            context.push('/notifications');
-          },
+          // バッジの消去は通知画面側で行う。ここで先に消すと lastSeen が進み、
+          // 画面で未読の色付けの基準にする「前回確認した時刻」が失われるため。
+          onPressed: () => context.push('/notifications'),
         ),
       ],
     );

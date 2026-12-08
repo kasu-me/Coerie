@@ -9,6 +9,9 @@ class GroupedReaction {
   const GroupedReaction({required this.user, required this.reaction});
 }
 
+/// 既読フラグは持たない。Misskey の通知オブジェクトには既読状態が含まれず、
+/// 既読はユーザー単位の「最後に読んだ通知」で管理されるため。
+/// 未読かどうかは通知バッジの lastSeen を基準に画面側で判定する。
 class NotificationModel {
   /// まとめ通知では、まとめた中で最も古い通知のID。
   /// サーバーがそうしているのは untilId でのページングが重複なく続くようにするため。
@@ -16,7 +19,6 @@ class NotificationModel {
   final String
   type; // follow, mention, reply, renote, reaction, reaction:grouped, renote:grouped, etc.
   final DateTime createdAt;
-  final bool isRead;
   final UserModel? user;
 
   /// renote / renote:grouped ではリノートそのもの（元ノートは `note.renote`）。
@@ -31,7 +33,6 @@ class NotificationModel {
     required this.id,
     required this.type,
     required this.createdAt,
-    required this.isRead,
     this.user,
     this.note,
     this.reaction,
@@ -46,7 +47,6 @@ class NotificationModel {
     id: id,
     type: type,
     createdAt: createdAt,
-    isRead: isRead,
     user: user,
     note: note,
     reaction: reaction,
@@ -63,7 +63,6 @@ class NotificationModel {
       id: json['id'] as String,
       type: json['type'] as String,
       createdAt: DateTime.parse(json['createdAt'] as String),
-      isRead: json['isRead'] as bool? ?? false,
       user: json['user'] != null
           ? UserModel.fromJson(json['user'] as Map<String, dynamic>, host: host)
           : null,

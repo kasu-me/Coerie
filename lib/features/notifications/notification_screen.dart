@@ -180,6 +180,26 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen>
   @override
   bool get wantKeepAlive => true;
 
+  /// 未読として色付けする基準時刻。これより後の通知を未読とみなす（null なら全件）。
+  ///
+  /// 開いた時点の lastSeen に固定し、次に開いたときか手動更新のときだけ取り直す。
+  /// 表示中は新着のたびにバッジ消去で lastSeen が進むので、都度読むと
+  /// 開いた直後に色が消えてしまい、どれが新しく来た通知か分からなくなる。
+  DateTime? _unreadSince;
+
+  /// [_unreadSince] を取ったアカウント。アカウント切り替え時に取り直すために使う。
+  String? _unreadSinceAccountId;
+
+  DateTime? _currentLastSeen(String accountId) =>
+      ref.read(notificationsBadgeProvider(accountId).notifier).lastSeen;
+
+  Future<void> _refresh(String accountId) async {
+    final badge = ref.read(notificationsBadgeProvider(accountId).notifier);
+    await badge.clear();
+    if (mounted) setState(() => _unreadSince = badge.lastSeen);
+    await ref.read(_notificationsProvider(accountId).notifier).refresh();
+  }
+
   @override
   void onLoadMore() {
     final accountId = ref.read(activeAccountProvider)?.id ?? '';
@@ -192,9 +212,28 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen>
     final accountId = ref.watch(activeAccountProvider)?.id ?? '';
     final state = ref.watch(_notificationsProvider(accountId));
 
+    // 色付けの基準は、下のバッジ消去で lastSeen が進む前に取っておく。
+    if (_unreadSinceAccountId != accountId) {
+      _unreadSinceAccountId = accountId;
+      _unreadSince = _currentLastSeen(accountId);
+    }
+    // タブは keep-alive で作り直されないため、表示に切り替わった時点で取り直す。
+    // 可視フラグの変更はビルドより先に届くので、バッジ消去前の lastSeen が読める。
+    ref.listen<bool>(notificationsTabVisibilityProvider(accountId), (
+      prev,
+      next,
+    ) {
+      if (next && prev != true) {
+        setState(() => _unreadSince = _currentLastSeen(accountId));
+      }
+    });
+
     // タブ可視フラグと未読数を両方 watch することで、
     // タブ切替時や新着時に確実に rebuild されてバッジ消去処理が走る。
-    final isVisible = ref.watch(notificationsTabVisibilityProvider(accountId));
+    // 単独の画面として開いたときは常に表示中として扱う。
+    final isVisible =
+        !widget.embedded ||
+        ref.watch(notificationsTabVisibilityProvider(accountId));
     final unreadCount = ref.watch(notificationsBadgeProvider(accountId));
 
     // 通知タブが表示中 かつ 一番上の通知がレンダリングされていて 未読がある場合、
@@ -230,8 +269,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen>
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            onPressed: () =>
-                ref.read(_notificationsProvider(accountId).notifier).refresh(),
+            onPressed: () => _refresh(accountId),
           ),
         ],
       ),
@@ -283,8 +321,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen>
     final instanceEmojis = ref.watch(customEmojiUrlMapProvider);
 
     return RefreshIndicator(
-      onRefresh: () =>
-          ref.read(_notificationsProvider(accountId).notifier).refresh(),
+      onRefresh: () => _refresh(accountId),
       child: ListView.separated(
         controller: scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
@@ -301,12 +338,16 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen>
           }
           final notification = state.items[index];
           final note = notification.note;
+          final unreadSince = _unreadSince;
+          final isUnread =
+              unreadSince == null ||
+              notification.createdAt.isAfter(unreadSince);
           if (_isNoteCardItem(state.items, index)) {
             final theme = Theme.of(context);
             return ColoredBox(
-              color: notification.isRead
-                  ? Colors.transparent
-                  : theme.colorScheme.primaryContainer.withAlpha(60),
+              color: isUnread
+                  ? theme.colorScheme.primaryContainer.withAlpha(60)
+                  : Colors.transparent,
               child: NoteCard(
                 // 新着の先頭挿入で別の通知のカードの State を使い回さないよう通知IDで固定する
                 key: ValueKey(notification.id),
@@ -329,12 +370,14 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen>
           if (notification.isGrouped) {
             return _GroupedNotificationTile(
               notification: notification,
+              isUnread: isUnread,
               emojiResolver: emojiResolver,
             );
           }
           final profileOwnerId = ref.read(activeAccountProvider)?.userId ?? '';
           return _NotificationTile(
             notification: notification,
+            isUnread: isUnread,
             emojiResolver: emojiResolver,
             profileOwnerId: profileOwnerId,
           );
@@ -365,11 +408,13 @@ String _noteCardLabel(String type) => switch (type) {
 
 class _NotificationTile extends ConsumerWidget {
   final NotificationModel notification;
+  final bool isUnread;
   final EmojiResolver emojiResolver;
   final String? profileOwnerId;
 
   const _NotificationTile({
     required this.notification,
+    required this.isUnread,
     this.emojiResolver = EmojiResolver.empty,
     this.profileOwnerId,
   });
@@ -418,9 +463,9 @@ class _NotificationTile extends ConsumerWidget {
         }
       },
       child: Container(
-        color: n.isRead
-            ? null
-            : theme.colorScheme.primaryContainer.withAlpha(60),
+        color: isUnread
+            ? theme.colorScheme.primaryContainer.withAlpha(60)
+            : null,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -681,11 +726,7 @@ class _CwNotice extends StatelessWidget {
   final EmojiResolver emojiResolver;
   final TextStyle? style;
 
-  const _CwNotice({
-    required this.cw,
-    required this.emojiResolver,
-    this.style,
-  });
+  const _CwNotice({required this.cw, required this.emojiResolver, this.style});
 
   @override
   Widget build(BuildContext context) {
@@ -774,10 +815,12 @@ class _ImagePreviews extends StatelessWidget {
 /// 送り主はアバター（リアクションなら絵文字付き）の並びで見せる。ブラウザ版の表示に合わせている。
 class _GroupedNotificationTile extends ConsumerWidget {
   final NotificationModel notification;
+  final bool isUnread;
   final EmojiResolver emojiResolver;
 
   const _GroupedNotificationTile({
     required this.notification,
+    required this.isUnread,
     this.emojiResolver = EmojiResolver.empty,
   });
 
@@ -797,9 +840,9 @@ class _GroupedNotificationTile extends ConsumerWidget {
           ? null
           : () => context.push('/note/${previewNote.id}', extra: previewNote),
       child: Container(
-        color: n.isRead
-            ? null
-            : theme.colorScheme.primaryContainer.withAlpha(60),
+        color: isUnread
+            ? theme.colorScheme.primaryContainer.withAlpha(60)
+            : null,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,

@@ -7,7 +7,7 @@ import 'last_seen_badge_notifier.dart';
 
 /// ホーム画面のアイコンに付ける「未読通知」バッジの状態。
 ///
-/// サーバーの既読状態（`isRead`）とローカルの lastSeen の両方を見る。
+/// 通知にはサーバーの既読フラグが無いため、ローカルの lastSeen だけで数える。
 class _NotificationsBadgeNotifier
     extends LastSeenBadgeNotifier<NotificationModel> {
   _NotificationsBadgeNotifier(super.ref, super.accountId);
@@ -23,7 +23,7 @@ class _NotificationsBadgeNotifier
   DateTime createdAtOf(NotificationModel item) => item.createdAt;
 
   @override
-  bool isUnread(NotificationModel item) => !item.isRead;
+  bool isUnread(NotificationModel item) => true;
 
   @override
   Stream<NotificationModel> streamOf(StreamingService streaming) =>
