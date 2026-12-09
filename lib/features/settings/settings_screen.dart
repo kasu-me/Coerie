@@ -237,8 +237,8 @@ class SettingsScreen extends ConsumerWidget {
             ...DataSaverMode.values.map(
               (mode) => ListTile(
                 leading: Icon(switch (mode) {
-                  DataSaverMode.off => Icons.data_saver_off_outlined,
-                  DataSaverMode.saving => Icons.data_saver_on_outlined,
+                  DataSaverMode.off => Icons.signal_cellular_alt,
+                  DataSaverMode.saving => Icons.signal_cellular_alt_2_bar,
                   DataSaverMode.superSaving => Icons.signal_cellular_alt_1_bar,
                 }),
                 title: Text(mode.label),
