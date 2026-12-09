@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/constants/data_saver_mode.dart';
 import '../../core/services/cache_service.dart';
 import '../../shared/providers/account_provider.dart';
 import '../../shared/providers/account_tabs_provider.dart';
@@ -63,6 +64,16 @@ class SettingsScreen extends ConsumerWidget {
             subtitle: const Text('デフォルト圧縮率'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push('/settings/image-posting'),
+          ),
+          const Divider(indent: 16, endIndent: 16),
+
+          // --- 通信量節約 ---
+          ListTile(
+            leading: const Icon(Icons.data_saver_on_outlined),
+            title: const Text('通信量節約モード'),
+            subtitle: Text(settings.dataSaverMode.label),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _showDataSaverModePicker(context, ref, settings),
           ),
           const Divider(indent: 16, endIndent: 16),
 
@@ -193,6 +204,50 @@ class SettingsScreen extends ConsumerWidget {
                   ref
                       .read(settingsProvider.notifier)
                       .setRenoteVisibility(e.key);
+                  Navigator.pop(ctx);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showDataSaverModePicker(
+    BuildContext context,
+    WidgetRef ref,
+    AppSettingsModel settings,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewPaddingOf(ctx).bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                '通信量節約モード',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+            ),
+            ...DataSaverMode.values.map(
+              (mode) => ListTile(
+                leading: Icon(switch (mode) {
+                  DataSaverMode.off => Icons.data_saver_off_outlined,
+                  DataSaverMode.saving => Icons.data_saver_on_outlined,
+                  DataSaverMode.superSaving => Icons.signal_cellular_alt_1_bar,
+                }),
+                title: Text(mode.label),
+                subtitle: Text(mode.description),
+                trailing: settings.dataSaverMode == mode
+                    ? const Icon(Icons.check, color: Colors.green)
+                    : null,
+                onTap: () {
+                  ref.read(settingsProvider.notifier).setDataSaverMode(mode);
                   Navigator.pop(ctx);
                 },
               ),

@@ -55,8 +55,9 @@ class UserAvatar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final avatar = _buildAvatar();
-    if (decorations.isEmpty) return avatar;
+    final blocksIcons = ref.watch(dataSaverModeProvider).blocksIcons;
+    final avatar = _buildAvatar(blocksIcons ? null : avatarUrl);
+    if (decorations.isEmpty || blocksIcons) return avatar;
 
     final show = ref.watch(
       settingsProvider.select((s) => s.showAvatarDecorations),
@@ -83,8 +84,7 @@ class UserAvatar extends ConsumerWidget {
     );
   }
 
-  Widget _buildAvatar() {
-    final url = avatarUrl;
+  Widget _buildAvatar(String? url) {
     final image = url != null
         ? CachedNetworkImageProvider(url, cacheManager: AppCacheManager())
         : null;

@@ -1046,7 +1046,8 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody>
                     background: Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (user.bannerUrl != null)
+                        if (user.bannerUrl != null &&
+                            !ref.watch(dataSaverModeProvider).blocksMedia)
                           CachedNetworkImage(
                             cacheManager: AppCacheManager(),
                             imageUrl: user.bannerUrl!,
@@ -2130,14 +2131,18 @@ class _RoleChip extends StatelessWidget {
   }
 }
 
-class _RoleIcon extends StatelessWidget {
+class _RoleIcon extends ConsumerWidget {
   final String url;
   final double size;
 
   const _RoleIcon({required this.url, required this.size});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // 取得失敗時と同じく、ロール名だけで用は足りるので枠ごと省く
+    if (ref.watch(dataSaverModeProvider).blocksIcons) {
+      return const SizedBox.shrink();
+    }
     return CachedNetworkImage(
       cacheManager: AppCacheManager(),
       imageUrl: url,

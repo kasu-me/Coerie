@@ -35,6 +35,7 @@ import '../../../shared/utils/emoji_utils.dart';
 import '../../../shared/utils/mention_navigation.dart';
 import '../ogp_provider.dart';
 import '../cw_expand_provider.dart';
+import '../data_saver_reveal_provider.dart';
 import '../sensitive_reveal_provider.dart';
 import '../timeline_provider.dart';
 import '../timeline_type_scope.dart';
@@ -49,6 +50,7 @@ import '../../../shared/widgets/api_error_snack_bar.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/custom_emoji_detail_sheet.dart';
 import '../../../shared/widgets/cw_bar.dart';
+import '../../../shared/widgets/data_saver_media_button.dart';
 import '../../../shared/widgets/instance_ticker.dart';
 import '../../../shared/widgets/user_avatar.dart';
 import '../../../shared/widgets/user_name_text.dart';
@@ -953,8 +955,11 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
                 ),
               ),
 
-            // OGPカード（本文にURLが含まれる場合）
-            if (note.text != null && (note.cw == null || cwExpanded))
+            // OGPカード（本文にURLが含まれる場合）。
+            // 通信量節約モードではOGPの取得自体が通信になるため、カードごと出さない。
+            if (note.text != null &&
+                (note.cw == null || cwExpanded) &&
+                !ref.watch(dataSaverModeProvider).blocksMedia)
               Builder(
                 builder: (_) {
                   final url = MfmContent.extractFirstUrl(note.text!);
@@ -970,7 +975,7 @@ class _NoteCardState extends ConsumerState<_NoteCardBody> {
             if (note.files.isNotEmpty && (note.cw == null || cwExpanded))
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: _MediaGrid(files: note.files),
+                child: _MediaGrid(files: note.files, noteId: note.id),
               ),
 
             // 投票（Poll）がある場合の表示
@@ -1188,7 +1193,10 @@ class _QuotedNote extends ConsumerWidget {
             if (displayNote.files.isNotEmpty && showContent)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: _MediaGrid(files: displayNote.files),
+                child: _MediaGrid(
+                  files: displayNote.files,
+                  noteId: displayNote.id,
+                ),
               ),
           ],
         ),
@@ -1975,7 +1983,10 @@ class _ActionButton extends StatelessWidget {
 class _MediaGrid extends ConsumerWidget {
   final List<DriveFileModel> files;
 
-  const _MediaGrid({required this.files});
+  /// 通信量節約モードで「メディアを表示」を押したかをノート単位で記録するためのID。
+  final String noteId;
+
+  const _MediaGrid({required this.files, required this.noteId});
 
   Widget _wrapSensitive({
     required WidgetRef ref,
@@ -2081,109 +2092,126 @@ class _MediaGrid extends ConsumerWidget {
     if (files.isEmpty) return const SizedBox.shrink();
     final revealedIds = ref.watch(sensitiveRevealProvider);
 
+    // 音声・その他ファイルはタップするまで何も取得しない行表示なので、
+    // 通信量節約モードでも保留の対象にしない。
+    final visualFiles = files.where((f) => f.isImage || f.isVideo).toList();
+    final deferVisuals =
+        visualFiles.isNotEmpty &&
+        ref.watch(dataSaverModeProvider).blocksMedia &&
+        !ref.watch(dataSaverRevealProvider.select((s) => s.contains(noteId)));
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // ── 画像グリッド ──
-        Builder(
-          builder: (_) {
-            final imageFiles = files.where((f) => f.isImage).toList();
-            if (imageFiles.isEmpty) return const SizedBox.shrink();
-            final count = imageFiles.length;
-            return GridView.builder(
-              shrinkWrap: true,
-              padding: EdgeInsets.zero,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: count == 1 ? 1 : 2,
-                crossAxisSpacing: 4,
-                mainAxisSpacing: 4,
-                childAspectRatio: count == 1 ? 16 / 9 : 1,
-              ),
-              itemCount: count,
-              itemBuilder: (ctx, i) {
-                final file = imageFiles[i];
-                return _wrapSensitive(
-                  ref: ref,
-                  file: file,
-                  isRevealed: revealedIds.contains(file.id),
-                  child: GestureDetector(
-                    onTap: () => Navigator.push(
-                      ctx,
-                      MaterialPageRoute<void>(
-                        builder: (_) => ImageViewerScreen(
-                          files: imageFiles,
-                          initialIndex: i,
-                        ),
-                      ),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: CachedNetworkImage(
-                        cacheManager: AppCacheManager(),
-                        imageUrl: file.thumbnailUrl ?? file.url,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            );
-          },
-        ),
-
-        // ── 動画 ──
-        ...files.where((f) => f.isVideo).map((f) {
-          return Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: _wrapSensitive(
-              ref: ref,
-              file: f,
-              isRevealed: revealedIds.contains(f.id),
-              child: GestureDetector(
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) =>
-                        MediaPlayerScreen(url: f.url, title: f.name),
-                  ),
+        if (deferVisuals)
+          DataSaverMediaButton(
+            count: visualFiles.length,
+            totalBytes: visualFiles.fold(0, (sum, f) => sum + f.size),
+            onPressed: () =>
+                ref.read(dataSaverRevealProvider.notifier).reveal(noteId),
+          )
+        else ...[
+          // ── 画像グリッド ──
+          Builder(
+            builder: (_) {
+              final imageFiles = files.where((f) => f.isImage).toList();
+              if (imageFiles.isEmpty) return const SizedBox.shrink();
+              final count = imageFiles.length;
+              return GridView.builder(
+                shrinkWrap: true,
+                padding: EdgeInsets.zero,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: count == 1 ? 1 : 2,
+                  crossAxisSpacing: 4,
+                  mainAxisSpacing: 4,
+                  childAspectRatio: count == 1 ? 16 / 9 : 1,
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (f.thumbnailUrl != null)
-                          CachedNetworkImage(
-                            cacheManager: AppCacheManager(),
-                            imageUrl: f.thumbnailUrl!,
-                            fit: BoxFit.cover,
-                            errorWidget: (_, _, _) =>
-                                Container(color: Colors.black),
-                          )
-                        else
-                          Container(color: Colors.black),
-                        const Center(
-                          child: CircleAvatar(
-                            radius: 28,
-                            backgroundColor: Colors.black54,
-                            child: Icon(
-                              Icons.play_arrow,
-                              color: Colors.white,
-                              size: 36,
-                            ),
+                itemCount: count,
+                itemBuilder: (ctx, i) {
+                  final file = imageFiles[i];
+                  return _wrapSensitive(
+                    ref: ref,
+                    file: file,
+                    isRevealed: revealedIds.contains(file.id),
+                    child: GestureDetector(
+                      onTap: () => Navigator.push(
+                        ctx,
+                        MaterialPageRoute<void>(
+                          builder: (_) => ImageViewerScreen(
+                            files: imageFiles,
+                            initialIndex: i,
                           ),
                         ),
-                      ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: CachedNetworkImage(
+                          cacheManager: AppCacheManager(),
+                          imageUrl: file.thumbnailUrl ?? file.url,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+
+          // ── 動画 ──
+          ...files.where((f) => f.isVideo).map((f) {
+            return Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: _wrapSensitive(
+                ref: ref,
+                file: f,
+                isRevealed: revealedIds.contains(f.id),
+                child: GestureDetector(
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          MediaPlayerScreen(url: f.url, title: f.name),
+                    ),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (f.thumbnailUrl != null)
+                            CachedNetworkImage(
+                              cacheManager: AppCacheManager(),
+                              imageUrl: f.thumbnailUrl!,
+                              fit: BoxFit.cover,
+                              errorWidget: (_, _, _) =>
+                                  Container(color: Colors.black),
+                            )
+                          else
+                            Container(color: Colors.black),
+                          const Center(
+                            child: CircleAvatar(
+                              radius: 28,
+                              backgroundColor: Colors.black54,
+                              child: Icon(
+                                Icons.play_arrow,
+                                color: Colors.white,
+                                size: 36,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          );
-        }),
+            );
+          }),
+        ],
 
         // ── 音声 ──
         ...files

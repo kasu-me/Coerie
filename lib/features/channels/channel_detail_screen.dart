@@ -9,6 +9,7 @@ import '../../data/models/app_settings_model.dart';
 import '../../data/models/channel_model.dart';
 import '../../shared/providers/account_provider.dart';
 import '../../shared/providers/account_tabs_provider.dart';
+import '../../shared/providers/settings_provider.dart';
 import '../../shared/providers/misskey_api_provider.dart';
 import '../../shared/utils/color_utils.dart';
 import '../../shared/utils/home_tab_helper.dart';
@@ -293,7 +294,9 @@ class _InfoTabState extends ConsumerState<_InfoTab> {
     final ch = widget.channel;
     final name = ch.name;
     final description = ch.description;
-    final bannerUrl = ch.bannerUrl;
+    final bannerUrl = ref.watch(dataSaverModeProvider).blocksMedia
+        ? null
+        : ch.bannerUrl;
     final usersCount = ch.usersCount;
     final notesCount = ch.notesCount;
     final isArchived = ch.isArchived;

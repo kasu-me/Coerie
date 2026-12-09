@@ -34,6 +34,7 @@ import '../../shared/utils/format_utils.dart';
 import '../../shared/utils/media_type_utils.dart';
 import '../../shared/utils/visibility_utils.dart';
 import '../../shared/providers/settings_provider.dart';
+import '../timeline/data_saver_reveal_provider.dart';
 import '../../shared/providers/custom_emoji_provider.dart';
 import '../draft/draft_provider.dart';
 import '../scheduled_notes/scheduled_notes_provider.dart';
@@ -1266,6 +1267,54 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     await notifier.record(resolved.values);
   }
 
+  /// 通信量節約モードで、アップロードする容量を示して投稿してよいか確かめる。
+  ///
+  /// ドライブから選んだファイルは既にサーバーにありアップロードが発生しないため数えない。
+  /// 容量は圧縮後の実際に送るファイルで測る。添付後に圧縮率を変えられるので、
+  /// 添付した時点ではなく投稿直前に確かめている。
+  Future<bool> _confirmDataSaverUpload() async {
+    final localMedia = _attachedMedia.whereType<_LocalMedia>().toList();
+    if (localMedia.isEmpty) return true;
+
+    var totalBytes = 0;
+    for (final media in localMedia) {
+      File file;
+      try {
+        file = media.compressFuture != null
+            ? await media.compressFuture!
+            : File(media.file.path);
+      } catch (_) {
+        // 圧縮の失敗はこの後のアップロード処理で改めて扱われるので、ここでは元の容量で見積もる
+        file = File(media.file.path);
+      }
+      totalBytes += await file.length();
+    }
+    if (!mounted) return false;
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.data_saver_on_outlined),
+        title: const Text('通信量節約モード'),
+        content: Text(
+          '通信量節約モードが有効です。このメディア（${formatBytes(totalBytes)}）を投稿しますか？',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('キャンセル'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.upload_outlined, size: 18),
+            label: const Text('投稿する'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
   Future<void> _post() async {
     if (_textController.text.trim().isEmpty && _attachedMedia.isEmpty) return;
     if (_isOverLimit || _isPosting) return;
@@ -1289,6 +1338,17 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     final messenger = ScaffoldMessenger.of(context);
 
     setState(() => _isPosting = true);
+
+    // 「破壊的操作の前に確認する」がオフでも出す。誤操作の防止ではなく、
+    // 通信量を抑えたいユーザーに送信量を把握してもらうための確認なので。
+    if (ref.read(dataSaverModeProvider).blocksMedia) {
+      final proceed = await _confirmDataSaverUpload();
+      if (!mounted) return;
+      if (!proceed) {
+        setState(() => _isPosting = false);
+        return;
+      }
+    }
 
     // 予約日時を決めた後に、予約投稿を使えないサーバーのアカウントへ
     // 切り替えられることがある。
@@ -1954,6 +2014,12 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     // 場合は、取り消せるようボタンを残す。
     final showScheduleButton =
         scheduleLimit > 0 || _isEditingScheduled || _scheduledAt != null;
+    final renoteNoteId = _renoteToNote?.id;
+    final deferRenoteMedia =
+        ref.watch(dataSaverModeProvider).blocksMedia &&
+        !ref.watch(
+          dataSaverRevealProvider.select((s) => s.contains(renoteNoteId)),
+        );
 
     return PopScope(
       canPop: false,
@@ -2067,7 +2133,7 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
                                 final f = _renoteToNote!.files[i];
                                 return ClipRRect(
                                   borderRadius: BorderRadius.circular(8),
-                                  child: f.isImage
+                                  child: f.isImage && !deferRenoteMedia
                                       ? CachedNetworkImage(
                                           cacheManager: AppCacheManager(),
                                           imageUrl: f.thumbnailUrl ?? f.url,
@@ -2089,6 +2155,8 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
                                               Icon(
                                                 f.isVideo
                                                     ? Icons.play_arrow
+                                                    : f.isImage
+                                                    ? Icons.image_outlined
                                                     : Icons
                                                           .insert_drive_file_outlined,
                                                 size: 28,
@@ -2819,6 +2887,7 @@ class _EmojiSuggestBar extends ConsumerWidget {
     final theme = Theme.of(context);
     // 絵文字URLマップ
     final urlMap = ref.watch(customEmojiUrlMapProvider);
+    final blocksIcons = ref.watch(dataSaverModeProvider).blocksIcons;
 
     return Container(
       height: 52,
@@ -2855,19 +2924,22 @@ class _EmojiSuggestBar extends ConsumerWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (url != null)
-                    CachedNetworkImage(
-                      cacheManager: AppCacheManager(),
-                      imageUrl: url,
-                      width: 24,
-                      height: 24,
-                      fit: BoxFit.contain,
-                      errorWidget: (_, _, _) =>
-                          const Icon(Icons.emoji_emotions, size: 20),
-                    )
-                  else
-                    const Icon(Icons.emoji_emotions, size: 20),
-                  const SizedBox(width: 4),
+                  // 名前は常に横に出しているので、画像を取得しない場合は単に省く
+                  if (!blocksIcons) ...[
+                    if (url != null)
+                      CachedNetworkImage(
+                        cacheManager: AppCacheManager(),
+                        imageUrl: url,
+                        width: 24,
+                        height: 24,
+                        fit: BoxFit.contain,
+                        errorWidget: (_, _, _) =>
+                            const Icon(Icons.emoji_emotions, size: 20),
+                      )
+                    else
+                      const Icon(Icons.emoji_emotions, size: 20),
+                    const SizedBox(width: 4),
+                  ],
                   Text(':$name:', style: theme.textTheme.bodySmall),
                 ],
               ),

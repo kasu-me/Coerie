@@ -10,8 +10,11 @@ import '../../data/models/user_model.dart';
 import '../../data/remote/misskey_api.dart';
 import '../../shared/providers/misskey_api_provider.dart';
 import '../../shared/providers/account_provider.dart';
+import '../../shared/providers/settings_provider.dart';
 import '../../shared/utils/format_utils.dart';
 import '../../shared/widgets/api_error_snack_bar.dart';
+import '../../shared/widgets/data_saver_media_button.dart';
+import '../timeline/data_saver_reveal_provider.dart';
 import '../../shared/widgets/user_avatar.dart';
 import '../../shared/widgets/user_name_text.dart';
 import '../../shared/widgets/error_view.dart';
@@ -609,14 +612,14 @@ class _MessageBubble extends StatelessWidget {
 
 // ─── Bubble Content ────────────────────────────────────────────────────────
 
-class _BubbleContent extends StatelessWidget {
+class _BubbleContent extends ConsumerWidget {
   final ChatMessageModel message;
   final bool isMe;
 
   const _BubbleContent({required this.message, required this.isMe});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final textColor = isMe
         ? theme.colorScheme.onPrimary
@@ -628,7 +631,28 @@ class _BubbleContent extends StatelessWidget {
     if (message.file != null) {
       final fileType = message.file!['type'] as String? ?? '';
       final fileUrl = message.file!['url'] as String?;
-      if (fileUrl != null && fileType.startsWith('image/')) {
+      final deferred =
+          ref.watch(dataSaverModeProvider).blocksMedia &&
+          !ref.watch(
+            dataSaverRevealProvider.select((s) => s.contains(message.id)),
+          );
+      if (fileUrl != null && fileType.startsWith('image/') && deferred) {
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+            child: SizedBox(
+              width: 224,
+              child: DataSaverMediaButton(
+                count: 1,
+                totalBytes: message.file!['size'] as int? ?? 0,
+                onPressed: () => ref
+                    .read(dataSaverRevealProvider.notifier)
+                    .reveal(message.id),
+              ),
+            ),
+          ),
+        );
+      } else if (fileUrl != null && fileType.startsWith('image/')) {
         widgets.add(
           ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),

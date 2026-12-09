@@ -6,9 +6,11 @@ import 'package:coerie/core/services/cache_service.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mfm_parser/mfm_parser.dart' as mfm;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:go_router/go_router.dart';
+import '../providers/settings_provider.dart';
 import '../utils/emoji_utils.dart';
 import '../utils/link_navigation.dart';
 import '../utils/format_utils.dart';
@@ -17,7 +19,7 @@ import '../utils/format_utils.dart';
 ///
 /// [text] に MFM 記法を含む文字列を渡すと、太字・斜体・引用・コードブロック・
 /// カスタム絵文字・URL リンクなどを適切に描画します。
-class MfmContent extends StatefulWidget {
+class MfmContent extends ConsumerStatefulWidget {
   final String text;
   final EmojiResolver emojiResolver;
   final TextStyle? style;
@@ -54,7 +56,7 @@ class MfmContent extends StatefulWidget {
   });
 
   @override
-  State<MfmContent> createState() => _MfmContentState();
+  ConsumerState<MfmContent> createState() => _MfmContentState();
 
   // ---- パース結果キャッシュ ----
 
@@ -118,7 +120,12 @@ class MfmContent extends StatefulWidget {
   }
 }
 
-class _MfmContentState extends State<MfmContent> {
+class _MfmContentState extends ConsumerState<MfmContent> {
+  /// 超通信量節約モードで、絵文字画像（カスタム絵文字・Twemoji）を取得しないか。
+  /// スパン生成は build から辿る多数のメソッドに分かれているため、引数で
+  /// 引き回さず build の冒頭で確定させておく。
+  bool _blocksIcons = false;
+
   /// このビルドで生成した [TapGestureRecognizer]。
   ///
   /// TextSpan に渡した recognizer は明示的に破棄しないと解放されないため、
@@ -479,7 +486,7 @@ class _MfmContentState extends State<MfmContent> {
     }
 
     if (node is mfm.MfmEmojiCode) {
-      final url = widget.emojiResolver.resolve(node.name);
+      final url = _blocksIcons ? null : widget.emojiResolver.resolve(node.name);
       final emojiSize = style.fontSize ?? 20.0;
       if (url != null) {
         Widget image = CachedNetworkImage(
@@ -514,6 +521,8 @@ class _MfmContentState extends State<MfmContent> {
     }
 
     if (node is mfm.MfmUnicodeEmoji) {
+      // 端末のフォントで描くため、Twemoji とは見た目が変わる
+      if (_blocksIcons) return [TextSpan(text: node.emoji, style: style)];
       final emojiSize = style.fontSize ?? 20.0;
       return [
         WidgetSpan(
@@ -999,7 +1008,8 @@ class _MfmContentState extends State<MfmContent> {
   /// テキスト部分の [TextSpan] と絵文字部分の [WidgetSpan] に分割して返す。
   List<InlineSpan> _buildTextWithUnicode17(String text, TextStyle style) {
     final stripped = _stripVariationSelectors(text);
-    if (!_unicode17EmojiRegex.hasMatch(stripped)) {
+    // 端末のフォントが未対応なら豆腐になるが、画像を取得しない方を優先する
+    if (_blocksIcons || !_unicode17EmojiRegex.hasMatch(stripped)) {
       return [TextSpan(text: stripped, style: style)];
     }
     final spans = <InlineSpan>[];
@@ -1079,6 +1089,7 @@ class _MfmContentState extends State<MfmContent> {
 
   @override
   Widget build(BuildContext context) {
+    _blocksIcons = ref.watch(dataSaverModeProvider).blocksIcons;
     if (widget.plain) return _buildPlain(context);
 
     final theme = Theme.of(context);
