@@ -8,16 +8,33 @@ import '../../data/models/custom_emoji_model.dart';
 import '../../shared/providers/custom_emoji_provider.dart';
 import '../../shared/utils/emoji_utils.dart';
 import '../../shared/widgets/custom_emoji_detail_sheet.dart';
+import 'emoji_continuous_input_provider.dart';
 
 /// サーバーのカスタム絵文字と通常の Unicode 絵文字をまとめて選択できるピッカー。
 /// カスタム絵文字は :name: 形式（例: :party_popper:）、
 /// 通常の Unicode 絵文字はそのまま（例: 👍）で結果を返す。
 ///
 /// [isRemoteNote] が true の場合、localOnly 属性の絵文字はリアクション候補から除外される。
+///
+/// [onContinuousInsert] を渡すと連続入力モードのトグルが表示される。
+/// モードがオンの間は選んだ絵文字を pop で返さず、シートを開いたまま
+/// [onContinuousInsert] で呼び出し側へ渡す。リアクションは1回に1つしか
+/// 付けられず連続入力の意味がないため、投稿画面の本文からだけ渡している。
 class EmojiPickerSheet extends ConsumerStatefulWidget {
-  const EmojiPickerSheet({super.key, this.isRemoteNote = false});
+  const EmojiPickerSheet({
+    super.key,
+    this.isRemoteNote = false,
+    this.onContinuousInsert,
+    this.onContinuousUndo,
+  });
 
   final bool isRemoteNote;
+
+  final ValueChanged<String>? onContinuousInsert;
+
+  /// 連続入力中に「取り消し」を押したとき、直前に [onContinuousInsert] で
+  /// 渡した絵文字を引数にして呼ぶ。本文からの削除は呼び出し側が行う。
+  final ValueChanged<String>? onContinuousUndo;
 
   @override
   ConsumerState<EmojiPickerSheet> createState() => _EmojiPickerSheetState();
@@ -45,6 +62,12 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet>
 
   // 上位タブ（カスタム / 通常）
   late final TabController _mainTabController;
+
+  // 取り消しで本文から消す対象。カスタム絵文字は :name: の複数文字になるため、
+  // 1文字消すのではなく挿入した単位で戻せるよう、挿入した文字列そのものを積む。
+  final List<String> _continuousInserted = [];
+
+  bool get _continuousAvailable => widget.onContinuousInsert != null;
 
   @override
   void initState() {
@@ -86,6 +109,25 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet>
       duration: const Duration(milliseconds: 200),
       curve: Curves.easeOut,
     );
+  }
+
+  /// シートを開いたまま連続入力した場合は true を返す。
+  bool _select(String emoji) {
+    final onInsert = widget.onContinuousInsert;
+    if (onInsert == null || !ref.read(emojiContinuousInputProvider)) {
+      Navigator.pop(context, emoji);
+      return false;
+    }
+    onInsert(emoji);
+    setState(() => _continuousInserted.add(emoji));
+    return true;
+  }
+
+  void _undoContinuous() {
+    if (_continuousInserted.isEmpty) return;
+    final last = _continuousInserted.removeLast();
+    widget.onContinuousUndo?.call(last);
+    setState(() {});
   }
 
   void _buildCustomCategories(List<CustomEmojiModel> emojis) {
@@ -134,7 +176,7 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet>
           // 既定の長押し表示は詳細シートを開く長押しと競合するため無効にする
           triggerMode: TooltipTriggerMode.manual,
           child: InkWell(
-            onTap: () => Navigator.pop(context, ':$name:'),
+            onTap: () => _select(':$name:'),
             onLongPress: url == null
                 ? null
                 : () =>
@@ -177,7 +219,7 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet>
       itemBuilder: (_, i) {
         final ch = emojis[i];
         return InkWell(
-          onTap: () => Navigator.pop(context, ch),
+          onTap: () => _select(ch),
           borderRadius: BorderRadius.circular(8),
           child: Center(
             child: CachedNetworkImage(
@@ -279,6 +321,7 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet>
   @override
   Widget build(BuildContext context) {
     final emojisAsync = ref.watch(customEmojisProvider);
+    final continuous = ref.watch(emojiContinuousInputProvider);
     final theme = Theme.of(context);
 
     return Padding(
@@ -315,6 +358,25 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet>
                       ),
                     ),
                     const Spacer(),
+                    if (_continuousAvailable) ...[
+                      if (continuous)
+                        IconButton(
+                          icon: const Icon(Icons.backspace_outlined),
+                          tooltip: '直前の絵文字を取り消す',
+                          onPressed: _continuousInserted.isEmpty
+                              ? null
+                              : _undoContinuous,
+                        ),
+                      FilterChip(
+                        avatar: const Icon(Icons.repeat, size: 18),
+                        label: const Text('連続入力'),
+                        showCheckmark: false,
+                        selected: continuous,
+                        onSelected: (v) => ref
+                            .read(emojiContinuousInputProvider.notifier)
+                            .set(v),
+                      ),
+                    ],
                     IconButton(
                       icon: const Icon(Icons.close),
                       onPressed: () => Navigator.pop(context),
@@ -337,8 +399,11 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet>
                   onSubmitted: (v) {
                     // 検索欄に絵文字一文字だけが入力され確定された場合は、
                     // その絵文字をそのままリアクションとして返す
-                    if (isSingleEmoji(v)) {
-                      Navigator.pop(context, v.trim());
+                    if (isSingleEmoji(v) && _select(v.trim())) {
+                      // 連続入力でシートが残る場合、検索欄に絵文字が残ったままだと
+                      // 次の絵文字を入力する前に消す手間がかかる
+                      _searchController.clear();
+                      setState(() => _query = '');
                     }
                   },
                 ),

@@ -18,6 +18,10 @@ class AppConstants {
   /// メンション履歴の保持件数上限
   static const int mentionHistoryLimit = 50;
 
+  /// 絵文字ピッカーの連続入力モード。ピッカー上で切り替える使い勝手の状態なので、
+  /// 設定JSON（[settingsKey]）には含めずエクスポート対象から外している。
+  static const String emojiContinuousInputKey = 'emoji_continuous_input';
+
   // Misskey visibility
   static const String visibilityPublic = 'public';
   static const String visibilityHome = 'home';
