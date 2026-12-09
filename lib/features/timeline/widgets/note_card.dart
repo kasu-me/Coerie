@@ -1198,7 +1198,7 @@ class _QuotedNote extends ConsumerWidget {
 }
 
 // ---- リアクション Chip（絵文字を画像表示） ----
-class _ReactionChip extends StatelessWidget {
+class _ReactionChip extends ConsumerWidget {
   final String reactionKey;
   final int count;
   final bool isSelected;
@@ -1235,9 +1235,17 @@ class _ReactionChip extends StatelessWidget {
     return host != '.';
   }
 
+  static const double _baseEmojiSize = 18;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    // 本文と違い Unicode 絵文字も同じ倍率で拡大する。チップでは絵文字が主役で、
+    // カスタム絵文字と Unicode 絵文字が隣り合うため、片方だけ大きいと不揃いに見える。
+    // 件数の数字は倍率に連動させない（チップの横幅が膨らみ、縮小時は読めなくなるため）。
+    final emojiScale = ref.watch(
+      settingsProvider.select((s) => s.customEmojiScale),
+    );
 
     final chipWidget = Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -1261,8 +1269,9 @@ class _ReactionChip extends StatelessWidget {
               child: _ReactionEmojiImage(
                 reactionKey: reactionKey,
                 emojiResolver: emojiResolver,
-                size: 18,
-                fallbackStyle: const TextStyle(fontSize: 14),
+                size: _baseEmojiSize * emojiScale,
+                // Twemoji 未収録の新しい Unicode 絵文字は文字で表示されるため、これも揃えて拡大する
+                fallbackStyle: TextStyle(fontSize: 14 * emojiScale),
               ),
             ),
           ),
