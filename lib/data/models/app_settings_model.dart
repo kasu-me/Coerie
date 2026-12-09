@@ -60,8 +60,12 @@ class TabConfigModel {
 }
 
 class AppSettingsModel {
+  static const double minCustomEmojiScale = 0.5;
+  static const double maxCustomEmojiScale = 2.0;
+
   final String theme; // 'light', 'dark', 'system'
   final double fontSize;
+  final double customEmojiScale; // 本文中のカスタム絵文字の大きさ（文字サイズに対する倍率、0.5〜2.0）
   final bool realtimeUpdate;
   final List<TabConfigModel> tabs;
   final bool notificationsEnabled;
@@ -89,6 +93,7 @@ class AppSettingsModel {
   const AppSettingsModel({
     this.theme = 'system',
     this.fontSize = 14.0,
+    this.customEmojiScale = 1.0,
     this.realtimeUpdate = true,
     this.tabs = const [],
     this.notificationsEnabled = true,
@@ -114,6 +119,7 @@ class AppSettingsModel {
   AppSettingsModel copyWith({
     String? theme,
     double? fontSize,
+    double? customEmojiScale,
     bool? realtimeUpdate,
     List<TabConfigModel>? tabs,
     bool? notificationsEnabled,
@@ -137,6 +143,7 @@ class AppSettingsModel {
   }) => AppSettingsModel(
     theme: theme ?? this.theme,
     fontSize: fontSize ?? this.fontSize,
+    customEmojiScale: customEmojiScale ?? this.customEmojiScale,
     realtimeUpdate: realtimeUpdate ?? this.realtimeUpdate,
     tabs: tabs ?? this.tabs,
     notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
@@ -167,6 +174,7 @@ class AppSettingsModel {
   Map<String, dynamic> toJson() => {
     'theme': theme,
     'fontSize': fontSize,
+    'customEmojiScale': customEmojiScale,
     'realtimeUpdate': realtimeUpdate,
     'tabs': tabs.map((t) => t.toJson()).toList(),
     'notificationsEnabled': notificationsEnabled,
@@ -193,6 +201,10 @@ class AppSettingsModel {
       AppSettingsModel(
         theme: json['theme'] as String? ?? 'system',
         fontSize: (json['fontSize'] as num?)?.toDouble() ?? 14.0,
+        // インポートした設定ファイルが手で書き換えられていてもスライダーの範囲外にならないよう丸める
+        customEmojiScale:
+            ((json['customEmojiScale'] as num?)?.toDouble() ?? 1.0)
+                .clamp(minCustomEmojiScale, maxCustomEmojiScale),
         realtimeUpdate: json['realtimeUpdate'] as bool? ?? true,
         tabs: (json['tabs'] as List<dynamic>? ?? [])
             .map((t) => TabConfigModel.fromJson(t as Map<String, dynamic>))

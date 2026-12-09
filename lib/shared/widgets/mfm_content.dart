@@ -6,9 +6,11 @@ import 'package:coerie/core/services/cache_service.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mfm_parser/mfm_parser.dart' as mfm;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:go_router/go_router.dart';
+import '../providers/settings_provider.dart';
 import '../utils/emoji_utils.dart';
 import '../utils/link_navigation.dart';
 import '../utils/format_utils.dart';
@@ -17,7 +19,7 @@ import '../utils/format_utils.dart';
 ///
 /// [text] に MFM 記法を含む文字列を渡すと、太字・斜体・引用・コードブロック・
 /// カスタム絵文字・URL リンクなどを適切に描画します。
-class MfmContent extends StatefulWidget {
+class MfmContent extends ConsumerStatefulWidget {
   final String text;
   final EmojiResolver emojiResolver;
   final TextStyle? style;
@@ -54,7 +56,7 @@ class MfmContent extends StatefulWidget {
   });
 
   @override
-  State<MfmContent> createState() => _MfmContentState();
+  ConsumerState<MfmContent> createState() => _MfmContentState();
 
   // ---- パース結果キャッシュ ----
 
@@ -118,7 +120,13 @@ class MfmContent extends StatefulWidget {
   }
 }
 
-class _MfmContentState extends State<MfmContent> {
+class _MfmContentState extends ConsumerState<MfmContent> {
+  /// カスタム絵文字の大きさ（文字サイズに対する倍率）。build のたびに設定から取り直す。
+  ///
+  /// [MfmContent.plain]（ユーザー名などの1行表示）では常に 1.0。
+  /// 名前の絵文字まで大きくすると、ノートのヘッダー行の高さが変わってレイアウトが崩れるため。
+  double _customEmojiScale = 1.0;
+
   /// このビルドで生成した [TapGestureRecognizer]。
   ///
   /// TextSpan に渡した recognizer は明示的に破棄しないと解放されないため、
@@ -480,7 +488,8 @@ class _MfmContentState extends State<MfmContent> {
 
     if (node is mfm.MfmEmojiCode) {
       final url = widget.emojiResolver.resolve(node.name);
-      final emojiSize = style.fontSize ?? 20.0;
+      final fontSize = style.fontSize ?? 20.0;
+      final emojiSize = fontSize * _customEmojiScale;
       if (url != null) {
         Widget image = CachedNetworkImage(
           cacheManager: AppCacheManager(),
@@ -504,8 +513,9 @@ class _MfmContentState extends State<MfmContent> {
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
             child: Transform.translate(
-              offset: Offset(0, emojiSize * MfmContent._emojiOffsetSizeY),
-              child: image,
+              // ベースラインとのずれは文字側の事情なので、絵文字ではなく文字の大きさに比例させる
+              offset: Offset(0, fontSize * MfmContent._emojiOffsetSizeY),
+              child: _limitLineGrowth(image, emojiSize, style),
             ),
           ),
         ];
@@ -993,6 +1003,58 @@ class _MfmContentState extends State<MfmContent> {
     ];
   }
 
+  // ---- カスタム絵文字の行高調整 ----
+
+  /// 文字だけの行の高さのキャッシュ（フォント・サイズ・行高指定ごと）。
+  ///
+  /// 絵文字1つごとに [TextPainter] でレイアウトすると重いので、結果を使い回す。
+  /// 本文で使われるスタイルの組み合わせは少ないため、上限に達したら全消去で十分。
+  static final Map<(String?, double?, double?), double> _lineHeightCache = {};
+  static const int _lineHeightCacheLimit = 64;
+
+  static double _textLineHeight(TextStyle style) {
+    final key = (style.fontFamily, style.fontSize, style.height);
+    final cached = _lineHeightCache[key];
+    if (cached != null) return cached;
+
+    // RichText は既定で textScaler を掛けないため、ここでも掛けずに測る
+    final painter = TextPainter(
+      text: TextSpan(text: 'あ', style: style),
+      textDirection: TextDirection.ltr,
+    );
+    final height = painter.preferredLineHeight;
+    painter.dispose();
+
+    if (_lineHeightCache.length >= _lineHeightCacheLimit) {
+      _lineHeightCache.clear();
+    }
+    _lineHeightCache[key] = height;
+    return height;
+  }
+
+  /// 大きなカスタム絵文字で行間が空きすぎないよう、行の広がりを抑える。
+  ///
+  /// 行の高さは行内で最も背の高い要素に合わせて広がるため、絵文字を大きくすると
+  /// その行だけ行間が大きく空く。逆に行の高さを一切変えないと、絵文字だけが
+  /// 何行も続く投稿で上下の絵文字どうしが大きく重なる。そこで、文字だけの行より
+  /// 背が高い分の半分だけ行を広げ、残りは上下の行にはみ出して描く折衷にしている。
+  ///
+  /// 倍率 1.0 以下では絵文字が文字の行に収まり行は広がらないので、計測を省いて
+  /// 従来どおりの描画にする。
+  Widget _limitLineGrowth(Widget image, double emojiSize, TextStyle style) {
+    if (_customEmojiScale <= 1.0) return image;
+    final lineHeight = _textLineHeight(style);
+    if (emojiSize <= lineHeight) return image;
+    final layoutHeight = (lineHeight + emojiSize) / 2;
+    // Align は heightFactor 分の高さだけ占有し、子は中央揃えのままクリップせずに
+    // はみ出して描画される。幅は画像の縦横比で決まるので widthFactor: 1 で子に合わせる。
+    return Align(
+      widthFactor: 1,
+      heightFactor: layoutHeight / emojiSize,
+      child: image,
+    );
+  }
+
   // ---- テキスト正規化 ----
 
   /// mfm_parser が認識しない Unicode 17.0 絵文字を含むテキストを、
@@ -1079,7 +1141,13 @@ class _MfmContentState extends State<MfmContent> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.plain) return _buildPlain(context);
+    if (widget.plain) {
+      _customEmojiScale = 1.0;
+      return _buildPlain(context);
+    }
+    _customEmojiScale = ref.watch(
+      settingsProvider.select((s) => s.customEmojiScale),
+    );
 
     final theme = Theme.of(context);
     final style = widget.style;
