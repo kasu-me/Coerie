@@ -1169,6 +1169,34 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     setState(() => _emojiSuggestions = []);
   }
 
+  /// 絵文字ピッカーで選んだ絵文字をカーソル位置に挿入する
+  void _insertPickedEmoji(String emoji) {
+    final text = _textController.text;
+    final pos = _textController.selection.baseOffset;
+    final cursorPos = pos < 0 ? text.length : pos.clamp(0, text.length);
+    _textController.value = TextEditingValue(
+      text: text.substring(0, cursorPos) + emoji + text.substring(cursorPos),
+      selection: TextSelection.collapsed(offset: cursorPos + emoji.length),
+    );
+    setState(() {});
+  }
+
+  /// 連続入力の取り消し。ピッカー表示中は本文を操作できず、カーソルは直前に
+  /// 挿入した絵文字の直後にあるはずだが、念のため一致するときだけ消す。
+  void _removePickedEmoji(String emoji) {
+    final text = _textController.text;
+    final pos = _textController.selection.baseOffset;
+    final cursorPos = pos < 0 ? text.length : pos.clamp(0, text.length);
+    final before = text.substring(0, cursorPos);
+    if (!before.endsWith(emoji)) return;
+    final start = cursorPos - emoji.length;
+    _textController.value = TextEditingValue(
+      text: text.substring(0, start) + text.substring(cursorPos),
+      selection: TextSelection.collapsed(offset: start),
+    );
+    setState(() {});
+  }
+
   /// サジェストからユーザーを選択してメンションを挿入する
   void _insertMentionSuggestion(UserModel user) {
     final selection = _textController.selection;
@@ -2689,26 +2717,13 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
                           final name = await showModalBottomSheet<String>(
                             context: context,
                             isScrollControlled: true,
-                            builder: (_) => const EmojiPickerSheet(),
+                            builder: (_) => EmojiPickerSheet(
+                              onContinuousInsert: _insertPickedEmoji,
+                              onContinuousUndo: _removePickedEmoji,
+                            ),
                           );
                           if (name != null && mounted) {
-                            final pos = _textController.selection.baseOffset;
-                            final text = _textController.text;
-                            final insert = name;
-                            final newText = pos < 0
-                                ? text + insert
-                                : text.substring(0, pos) +
-                                      insert +
-                                      text.substring(pos);
-                            _textController.value = TextEditingValue(
-                              text: newText,
-                              selection: TextSelection.collapsed(
-                                offset:
-                                    (pos < 0 ? text.length : pos) +
-                                    insert.length,
-                              ),
-                            );
-                            setState(() {});
+                            _insertPickedEmoji(name);
                           }
                         },
                       ),
