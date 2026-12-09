@@ -3,8 +3,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/models/app_settings_model.dart';
 import '../../data/models/drawer_button_type.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/constants/data_saver_mode.dart';
 import '../../core/constants/image_compression_level.dart';
 import 'shared_preferences_provider.dart';
+
+/// 通信量節約モード。画像を出す多数のウィジェットが購読するため、
+/// 他の設定変更で無関係に再ビルドされないよう切り出している。
+final dataSaverModeProvider = Provider<DataSaverMode>(
+  (ref) => ref.watch(settingsProvider.select((s) => s.dataSaverMode)),
+);
 
 final settingsProvider =
     StateNotifierProvider<SettingsNotifier, AppSettingsModel>((ref) {
@@ -96,6 +103,9 @@ class SettingsNotifier extends StateNotifier<AppSettingsModel> {
 
   Future<void> setGroupNotifications(bool value) =>
       _apply(state.copyWith(groupNotifications: value));
+
+  Future<void> setDataSaverMode(DataSaverMode value) =>
+      _apply(state.copyWith(dataSaverMode: value));
 
   Future<void> setOpenLocalLinksInApp(bool value) =>
       _apply(state.copyWith(openLocalLinksInApp: value));

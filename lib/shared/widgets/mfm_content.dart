@@ -127,6 +127,11 @@ class _MfmContentState extends ConsumerState<MfmContent> {
   /// 名前の絵文字まで大きくすると、ノートのヘッダー行の高さが変わってレイアウトが崩れるため。
   double _customEmojiScale = 1.0;
 
+  /// 超通信量節約モードで、絵文字画像（カスタム絵文字・Twemoji）を取得しないか。
+  /// スパン生成は build から辿る多数のメソッドに分かれているため、引数で
+  /// 引き回さず build の冒頭で確定させておく。
+  bool _blocksIcons = false;
+
   /// このビルドで生成した [TapGestureRecognizer]。
   ///
   /// TextSpan に渡した recognizer は明示的に破棄しないと解放されないため、
@@ -487,7 +492,7 @@ class _MfmContentState extends ConsumerState<MfmContent> {
     }
 
     if (node is mfm.MfmEmojiCode) {
-      final url = widget.emojiResolver.resolve(node.name);
+      final url = _blocksIcons ? null : widget.emojiResolver.resolve(node.name);
       final fontSize = style.fontSize ?? 20.0;
       final emojiSize = fontSize * _customEmojiScale;
       if (url != null) {
@@ -524,6 +529,8 @@ class _MfmContentState extends ConsumerState<MfmContent> {
     }
 
     if (node is mfm.MfmUnicodeEmoji) {
+      // 端末のフォントで描くため、Twemoji とは見た目が変わる
+      if (_blocksIcons) return [TextSpan(text: node.emoji, style: style)];
       final emojiSize = style.fontSize ?? 20.0;
       return [
         WidgetSpan(
@@ -1061,7 +1068,8 @@ class _MfmContentState extends ConsumerState<MfmContent> {
   /// テキスト部分の [TextSpan] と絵文字部分の [WidgetSpan] に分割して返す。
   List<InlineSpan> _buildTextWithUnicode17(String text, TextStyle style) {
     final stripped = _stripVariationSelectors(text);
-    if (!_unicode17EmojiRegex.hasMatch(stripped)) {
+    // 端末のフォントが未対応なら豆腐になるが、画像を取得しない方を優先する
+    if (_blocksIcons || !_unicode17EmojiRegex.hasMatch(stripped)) {
       return [TextSpan(text: stripped, style: style)];
     }
     final spans = <InlineSpan>[];
@@ -1141,6 +1149,7 @@ class _MfmContentState extends ConsumerState<MfmContent> {
 
   @override
   Widget build(BuildContext context) {
+    _blocksIcons = ref.watch(dataSaverModeProvider).blocksIcons;
     if (widget.plain) {
       _customEmojiScale = 1.0;
       return _buildPlain(context);

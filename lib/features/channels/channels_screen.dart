@@ -7,6 +7,7 @@ import '../../core/errors/api_error_message.dart';
 import '../../data/models/channel_model.dart';
 import '../../data/remote/misskey_api.dart';
 import '../../shared/providers/misskey_api_provider.dart';
+import '../../shared/providers/settings_provider.dart';
 import '../../shared/utils/color_utils.dart';
 import '../../shared/widgets/api_error_snack_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
@@ -74,7 +75,7 @@ class _ChannelsScreenState extends ConsumerState<ChannelsScreen>
 
 // ---- Channel list tile ----
 
-class _ChannelTile extends StatelessWidget {
+class _ChannelTile extends ConsumerWidget {
   final ChannelModel channel;
   final List<PopupMenuEntry<String>>? menuItems;
   final void Function(String)? onMenuSelected;
@@ -86,10 +87,12 @@ class _ChannelTile extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final name = channel.name;
     final description = channel.description;
-    final bannerUrl = channel.bannerUrl;
+    final bannerUrl = ref.watch(dataSaverModeProvider).blocksMedia
+        ? null
+        : channel.bannerUrl;
     final usersCount = channel.usersCount;
     final notesCount = channel.notesCount;
     final isArchived = channel.isArchived;

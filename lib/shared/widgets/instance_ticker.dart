@@ -1,14 +1,16 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/services/cache_service.dart';
 import '../../data/models/user_instance_model.dart';
+import '../providers/settings_provider.dart';
 import '../utils/color_utils.dart';
 
 /// リモートユーザーの所属サーバーを示す帯ラベル。
 ///
 /// 見た目は Misskey Web のインスタンスティッカーに合わせ、
 /// サーバーのテーマカラーから透明へのグラデーションに文字を載せている。
-class InstanceTicker extends StatelessWidget {
+class InstanceTicker extends ConsumerWidget {
   final UserInstanceModel instance;
 
   /// サーバー名が未設定のときに代わりに出すホスト名。
@@ -20,10 +22,12 @@ class InstanceTicker extends StatelessWidget {
   static const _fallbackColor = Color(0xFF777777);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final color = colorFromHex(instance.themeColor) ?? _fallbackColor;
     final name = (instance.name?.isNotEmpty ?? false) ? instance.name! : host;
-    final iconUrl = instance.faviconUrl ?? instance.iconUrl;
+    final iconUrl = ref.watch(dataSaverModeProvider).blocksIcons
+        ? null
+        : instance.faviconUrl ?? instance.iconUrl;
     // Misskey Web は常に白文字だが、黄色やパステル系のテーマカラーでは読めなくなるため、
     // テーマカラーの明るさで文字色を反転させる。
     final isLightColor =

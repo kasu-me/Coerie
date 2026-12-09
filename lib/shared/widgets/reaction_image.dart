@@ -1,7 +1,9 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/services/cache_service.dart';
+import '../providers/settings_provider.dart';
 
 /// リアクション絵文字の画像。
 ///
@@ -11,7 +13,9 @@ import '../../core/services/cache_service.dart';
 /// 親の最大幅を超える場合は、比率を保ったまま親の幅に収まるよう縮小される。
 /// `Row` の非 Flex 子には幅の上限が渡らずはみ出すので、呼び出し側で
 /// `Flexible` などにより上限を与えること。
-class ReactionImage extends StatelessWidget {
+///
+/// 超通信量節約モードでは画像を取得せず、常に [fallback] を表示する。
+class ReactionImage extends ConsumerWidget {
   final String imageUrl;
   final double size;
 
@@ -26,7 +30,8 @@ class ReactionImage extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(dataSaverModeProvider).blocksIcons) return fallback;
     return ConstrainedBox(
       // 読み込み中は比率が分からない。正方形の枠を確保しておくことで、大半を占める
       // 正方形の絵文字では読み込み完了時にレイアウトがずれない。

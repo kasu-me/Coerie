@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../core/constants/data_saver_mode.dart';
 import '../../core/constants/image_compression_level.dart';
 
 class TabConfigModel {
@@ -89,6 +90,7 @@ class AppSettingsModel {
   final bool openLocalLinksInApp; // 自サーバのリンクをアプリ内で開く（デフォルト: true）
   final bool
   groupNotifications; // 同じノートへのリアクション・リノート通知をまとめる（デフォルト: true。ブラウザ版の既定に合わせる）
+  final DataSaverMode dataSaverMode; // 通信量節約モード（デフォルト: off）
 
   const AppSettingsModel({
     this.theme = 'system',
@@ -114,6 +116,7 @@ class AppSettingsModel {
     this.hiddenDrawerButtons = const [],
     this.openLocalLinksInApp = true,
     this.groupNotifications = true,
+    this.dataSaverMode = DataSaverMode.off,
   });
 
   AppSettingsModel copyWith({
@@ -140,6 +143,7 @@ class AppSettingsModel {
     List<String>? hiddenDrawerButtons,
     bool? openLocalLinksInApp,
     bool? groupNotifications,
+    DataSaverMode? dataSaverMode,
   }) => AppSettingsModel(
     theme: theme ?? this.theme,
     fontSize: fontSize ?? this.fontSize,
@@ -167,6 +171,7 @@ class AppSettingsModel {
     hiddenDrawerButtons: hiddenDrawerButtons ?? this.hiddenDrawerButtons,
     openLocalLinksInApp: openLocalLinksInApp ?? this.openLocalLinksInApp,
     groupNotifications: groupNotifications ?? this.groupNotifications,
+    dataSaverMode: dataSaverMode ?? this.dataSaverMode,
   );
 
   static const Object _sentinel = Object();
@@ -195,6 +200,9 @@ class AppSettingsModel {
     'hiddenDrawerButtons': hiddenDrawerButtons,
     'openLocalLinksInApp': openLocalLinksInApp,
     'groupNotifications': groupNotifications,
+    // enum の index ではなく name で保存する。段階を増やして並びが変わっても
+    // 既存ユーザーの設定が別のモードに化けないようにするため。
+    'dataSaverMode': dataSaverMode.name,
   };
 
   factory AppSettingsModel.fromJson(Map<String, dynamic> json) =>
@@ -232,6 +240,7 @@ class AppSettingsModel {
                 .toList(),
         openLocalLinksInApp: json['openLocalLinksInApp'] as bool? ?? true,
         groupNotifications: json['groupNotifications'] as bool? ?? true,
+        dataSaverMode: DataSaverMode.fromName(json['dataSaverMode'] as String?),
       );
 
   factory AppSettingsModel.fromJsonString(String jsonString) =>

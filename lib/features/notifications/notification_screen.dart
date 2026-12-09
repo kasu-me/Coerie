@@ -9,6 +9,7 @@ import '../../core/streaming/streaming_service.dart';
 import '../../data/models/note_model.dart';
 import '../../data/models/notification_model.dart';
 import '../profile/follow_requests_sheet.dart';
+import '../timeline/data_saver_reveal_provider.dart';
 import '../timeline/widgets/note_card.dart';
 import '../../shared/providers/custom_emoji_provider.dart';
 import '../../shared/providers/account_provider.dart';
@@ -759,15 +760,20 @@ class _CwNotice extends StatelessWidget {
   }
 }
 
-class _ImagePreviews extends StatelessWidget {
+class _ImagePreviews extends ConsumerWidget {
   final NoteModel note;
 
   const _ImagePreviews({required this.note});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final imageFiles = note.files.where((f) => f.isImage).toList();
     if (imageFiles.isEmpty) return const SizedBox.shrink();
+    // 通知のサムネイルは小さく表示ボタンを並べる余地がないため、枠だけ出して
+    // 読み込みはタップ先のノート詳細（表示ボタンあり）に委ねる。
+    final deferred =
+        ref.watch(dataSaverModeProvider).blocksMedia &&
+        !ref.watch(dataSaverRevealProvider.select((s) => s.contains(note.id)));
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -781,7 +787,18 @@ class _ImagePreviews extends StatelessWidget {
                 child: SizedBox(
                   width: 64,
                   height: 64,
-                  child: imageFiles[i].isSensitive
+                  child: deferred
+                      ? ColoredBox(
+                          color: Colors.grey.shade800,
+                          child: const Center(
+                            child: Icon(
+                              Icons.image_outlined,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                        )
+                      : imageFiles[i].isSensitive
                       ? ColoredBox(
                           color: Colors.grey.shade800,
                           child: const Center(

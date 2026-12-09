@@ -6,6 +6,7 @@ import '../../core/constants/unicode_emoji_data.dart';
 import '../../core/errors/api_error_message.dart';
 import '../../data/models/custom_emoji_model.dart';
 import '../../shared/providers/custom_emoji_provider.dart';
+import '../../shared/providers/settings_provider.dart';
 import '../../shared/utils/emoji_utils.dart';
 import '../../shared/widgets/custom_emoji_detail_sheet.dart';
 import 'emoji_continuous_input_provider.dart';
@@ -158,6 +159,7 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet>
     if (emojis.isEmpty) {
       return const Center(child: Text('絵文字が見つかりません'));
     }
+    final blocksIcons = ref.watch(dataSaverModeProvider).blocksIcons;
     return GridView.builder(
       controller: scrollController,
       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -184,7 +186,18 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet>
             borderRadius: BorderRadius.circular(8),
             child: Padding(
               padding: const EdgeInsets.all(4),
-              child: url != null
+              // 超通信量節約モードでは画像の代わりに名前を出し、名前で選んでもらう
+              child: blocksIcons
+                  ? Center(
+                      child: Text(
+                        name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 10),
+                      ),
+                    )
+                  : url != null
                   ? CachedNetworkImage(
                       cacheManager: AppCacheManager(),
                       imageUrl: url,
@@ -207,6 +220,7 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet>
     if (emojis.isEmpty) {
       return const Center(child: Text('絵文字が見つかりません'));
     }
+    final blocksIcons = ref.watch(dataSaverModeProvider).blocksIcons;
     return GridView.builder(
       controller: scrollController,
       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -222,16 +236,18 @@ class _EmojiPickerSheetState extends ConsumerState<EmojiPickerSheet>
           onTap: () => _select(ch),
           borderRadius: BorderRadius.circular(8),
           child: Center(
-            child: CachedNetworkImage(
-              cacheManager: AppCacheManager(),
-              imageUrl: twemojiUrl(ch),
-              width: 28,
-              height: 28,
-              fit: BoxFit.contain,
-              fadeInDuration: Duration.zero,
-              errorWidget: (_, _, _) =>
-                  Text(ch, style: const TextStyle(fontSize: 24)),
-            ),
+            child: blocksIcons
+                ? Text(ch, style: const TextStyle(fontSize: 24))
+                : CachedNetworkImage(
+                    cacheManager: AppCacheManager(),
+                    imageUrl: twemojiUrl(ch),
+                    width: 28,
+                    height: 28,
+                    fit: BoxFit.contain,
+                    fadeInDuration: Duration.zero,
+                    errorWidget: (_, _, _) =>
+                        Text(ch, style: const TextStyle(fontSize: 24)),
+                  ),
           ),
         );
       },

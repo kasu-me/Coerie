@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/custom_emoji_provider.dart';
+import '../providers/settings_provider.dart';
 import '../utils/emoji_utils.dart';
 import '../utils/mention_navigation.dart';
 import 'mfm_content.dart';
@@ -118,6 +119,7 @@ class _CustomEmojiDetailSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final blocksIcons = ref.watch(dataSaverModeProvider).blocksIcons;
     final labelStyle = theme.textTheme.labelMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -152,19 +154,26 @@ class _CustomEmojiDetailSheet extends ConsumerWidget {
                 color: theme.colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: CachedNetworkImage(
-                cacheManager: AppCacheManager(),
-                imageUrl: url,
-                height: 128,
-                fit: BoxFit.contain,
-                fadeInDuration: Duration.zero,
-                placeholder: (_, _) => const SizedBox(width: 128, height: 128),
-                errorWidget: (_, _, _) => const SizedBox(
-                  width: 128,
-                  height: 128,
-                  child: Icon(Icons.broken_image_outlined, size: 48),
-                ),
-              ),
+              child: blocksIcons
+                  ? const SizedBox(
+                      width: 128,
+                      height: 128,
+                      child: Icon(Icons.emoji_emotions_outlined, size: 48),
+                    )
+                  : CachedNetworkImage(
+                      cacheManager: AppCacheManager(),
+                      imageUrl: url,
+                      height: 128,
+                      fit: BoxFit.contain,
+                      fadeInDuration: Duration.zero,
+                      placeholder: (_, _) =>
+                          const SizedBox(width: 128, height: 128),
+                      errorWidget: (_, _, _) => const SizedBox(
+                        width: 128,
+                        height: 128,
+                        child: Icon(Icons.broken_image_outlined, size: 48),
+                      ),
+                    ),
             ),
           ),
           const SizedBox(height: 16),
