@@ -2362,6 +2362,33 @@ class _UnrenoteButtonState extends ConsumerState<_UnrenoteButton> {
 
 // ---- 省略表示ウィジェット ----
 
+/// [_CollapsibleNoteContent] 用のクリッパー。上端と（省略していないときの）下端は
+/// 行からはみ出す絵文字のぶんだけ余裕を持たせる。
+///
+/// 下端を切るかどうかは `_overflows` ではなく実際の高さで判定する。`_overflows` は
+/// 初回フレームの後に確定するため、それを使うと初回フレームだけ長文が
+/// 省略されずに下へはみ出して描画されてしまう。
+class _CollapseClipper extends CustomClipper<Rect> {
+  final double maxHeight;
+
+  const _CollapseClipper({required this.maxHeight});
+
+  /// はみ出しを許す量。大きくした絵文字のはみ出しは文字サイズの数割程度なので十分に大きく取る。
+  static const double _bleed = 64;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(
+    0,
+    -_bleed,
+    size.width,
+    size.height >= maxHeight ? size.height : size.height + _bleed,
+  );
+
+  @override
+  bool shouldReclip(_CollapseClipper oldClipper) =>
+      oldClipper.maxHeight != maxHeight;
+}
+
 class _CollapsibleNoteContent extends StatefulWidget {
   final Widget child;
   final double maxHeight;
@@ -2447,10 +2474,17 @@ class _CollapsibleNoteContentState extends State<_CollapsibleNoteContent> {
           children: [
             ConstrainedBox(
               constraints: BoxConstraints(maxHeight: widget.maxHeight),
-              child: SingleChildScrollView(
-                controller: _scrollController,
-                physics: const NeverScrollableScrollPhysics(),
-                child: widget.child,
+              // 大きくしたカスタム絵文字は行からはみ出して描画されるため、
+              // スクロールビュー既定の四辺クリップだと先頭行・末尾行の絵文字が欠ける。
+              // 省略の境界である下端だけを、省略しうるときに限って切る。
+              child: ClipRect(
+                clipper: _CollapseClipper(maxHeight: widget.maxHeight),
+                child: SingleChildScrollView(
+                  controller: _scrollController,
+                  physics: const NeverScrollableScrollPhysics(),
+                  clipBehavior: Clip.none,
+                  child: widget.child,
+                ),
               ),
             ),
             if (_overflows)

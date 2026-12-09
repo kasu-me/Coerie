@@ -40,6 +40,9 @@ class SettingsNotifier extends StateNotifier<AppSettingsModel> {
   Future<void> setFontSize(double size) =>
       _apply(state.copyWith(fontSize: size));
 
+  Future<void> setCustomEmojiScale(double scale) =>
+      _apply(state.copyWith(customEmojiScale: scale));
+
   Future<void> setAvatarRadius(double radius) =>
       _apply(state.copyWith(avatarRadius: radius));
 

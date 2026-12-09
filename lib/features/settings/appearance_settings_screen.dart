@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../data/models/app_settings_model.dart';
 import '../../shared/providers/settings_provider.dart';
 import '../../shared/widgets/section_header.dart';
 
@@ -56,8 +57,36 @@ class AppearanceSettingsScreen extends ConsumerWidget {
             ),
           ),
 
+          // --- 絵文字サイズ ---
+          SectionHeader('カスタム絵文字サイズ'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 16, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('×${settings.customEmojiScale.toStringAsFixed(1)}'),
+                Slider(
+                  min: AppSettingsModel.minCustomEmojiScale,
+                  max: AppSettingsModel.maxCustomEmojiScale,
+                  divisions: 15,
+                  value: settings.customEmojiScale,
+                  label: '×${settings.customEmojiScale.toStringAsFixed(1)}',
+                  // divisions で刻んだ値は 1.2000000000000002 のような誤差を含むため、
+                  // 保存値を表示と一致させる目的で小数1桁に丸める
+                  onChanged: (v) => ref
+                      .read(settingsProvider.notifier)
+                      .setCustomEmojiScale((v * 10).roundToDouble() / 10),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: const [Text('小'), Text('大')],
+                ),
+              ],
+            ),
+          ),
+
           // --- アイコン ---
-          SectionHeader('アイコン'),
+          SectionHeader('ユーザーアイコン'),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 8, 16, 8),
             child: Column(
@@ -88,9 +117,8 @@ class AppearanceSettingsScreen extends ConsumerWidget {
             title: const Text('アイコンデコレーションを表示'),
             subtitle: const Text('ユーザーがアイコンに付けている装飾を重ねて表示する'),
             value: settings.showAvatarDecorations,
-            onChanged: (v) => ref
-                .read(settingsProvider.notifier)
-                .setShowAvatarDecorations(v),
+            onChanged: (v) =>
+                ref.read(settingsProvider.notifier).setShowAvatarDecorations(v),
           ),
         ],
       ),
