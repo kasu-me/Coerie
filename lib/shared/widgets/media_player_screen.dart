@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:chewie/chewie.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
@@ -63,6 +65,8 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
 
     return Scaffold(
       backgroundColor: Colors.black,
+      // AppBar の分だけ本文が下にずれないよう、画面全体に広げて中央に置く。
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.black,
         iconTheme: const IconThemeData(color: Colors.white),
@@ -108,39 +112,98 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
         ],
       ),
       body: _chewieController != null
-          ? widget.isAudio
-                ? _buildAudioPlayer()
-                : Center(
-                    child: AspectRatio(
+          ? _buildScreenCentered(
+              widget.isAudio
+                  ? _buildAudioPlayer()
+                  : AspectRatio(
                       aspectRatio: _vpc.value.aspectRatio,
                       child: Chewie(controller: _chewieController!),
                     ),
-                  )
+            )
           : const Center(child: CircularProgressIndicator(color: Colors.white)),
     );
   }
 
-  Widget _buildAudioPlayer() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        const Icon(Icons.audiotrack, size: 96, color: Colors.white54),
-        const SizedBox(height: 16),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Text(
-            widget.title,
-            style: const TextStyle(color: Colors.white, fontSize: 16),
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
+  Widget _buildScreenCentered(Widget child) {
+    // extendBodyBehindAppBar により、AppBar の高さも padding.top に含まれる。
+    return Builder(
+      builder: (context) => CustomSingleChildLayout(
+        delegate: _ScreenCenterDelegate(MediaQuery.paddingOf(context)),
+        // Chewie の操作ボタンはプレーヤーの位置に関係なく padding の分だけ内側へずれるため、
+        // 避け終えた padding を渡さない（全画面表示は別ルートなので影響しない）。
+        child: MediaQuery.removePadding(
+          context: context,
+          removeLeft: true,
+          removeTop: true,
+          removeRight: true,
+          removeBottom: true,
+          child: child,
         ),
-        const SizedBox(height: 32),
-        SizedBox(height: 120, child: Chewie(controller: _chewieController!)),
-      ],
+      ),
     );
   }
+
+  Widget _buildAudioPlayer() {
+    // 横向きの画面では、タイトルが2行になると高さが足りなくなりうる。
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.audiotrack, size: 96, color: Colors.white54),
+          const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Text(
+              widget.title,
+              style: const TextStyle(color: Colors.white, fontSize: 16),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(height: 32),
+          SizedBox(height: 120, child: Chewie(controller: _chewieController!)),
+        ],
+      ),
+    );
+  }
+}
+
+/// 子を画面全体の中央に置きつつ、[padding]（AppBar やナビゲーションバー）とは重ねない。
+///
+/// SafeArea + Center では上下の余白の差だけ中央からずれ、単に画面全体の中央に置くと
+/// 縦長動画の操作ボタンが AppBar の下に隠れるため、はみ出す場合だけ内側へ寄せる。
+class _ScreenCenterDelegate extends SingleChildLayoutDelegate {
+  final EdgeInsets padding;
+  const _ScreenCenterDelegate(this.padding);
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen().deflate(padding);
+
+  // num.clamp は、子が領域いっぱいのときに浮動小数点誤差で下限 > 上限となると
+  // 例外を投げるため、min / max で丸める。
+  @override
+  Offset getPositionForChild(Size size, Size childSize) => Offset(
+    max(
+      padding.left,
+      min(
+        (size.width - childSize.width) / 2,
+        size.width - padding.right - childSize.width,
+      ),
+    ),
+    max(
+      padding.top,
+      min(
+        (size.height - childSize.height) / 2,
+        size.height - padding.bottom - childSize.height,
+      ),
+    ),
+  );
+
+  @override
+  bool shouldRelayout(_ScreenCenterDelegate oldDelegate) =>
+      padding != oldDelegate.padding;
 }
 
 class _AudioBackground extends StatelessWidget {
