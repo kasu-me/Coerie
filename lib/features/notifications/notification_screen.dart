@@ -696,18 +696,31 @@ class _ReactionEmoji extends ConsumerWidget {
   final String reactionKey;
   final EmojiResolver emojiResolver;
 
+  /// 画像を出せないカスタム絵文字を、名前ではなく汎用アイコンで表す。
+  ///
+  /// 幅の限られた場所では名前が何行にも折り返して周囲に重なり、省略しても
+  /// 読み取れるほど残らないため。Unicode 絵文字は1文字で収まるので対象にしない。
+  final bool iconFallback;
+
   const _ReactionEmoji({
     required this.reactionKey,
     required this.emojiResolver,
+    this.iconFallback = false,
   });
 
   static const double size = 16;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final fallback = Text(reactionKey, style: TextStyle(fontSize: size - 1));
+    final textFallback = Text(
+      reactionKey,
+      style: const TextStyle(fontSize: size - 1),
+    );
     // :name: 形式のカスタム絵文字を探す
     if (reactionKey.startsWith(':') && reactionKey.endsWith(':')) {
+      final fallback = iconFallback
+          ? _buildIconFallback(context)
+          : textFallback;
       final imageUrl = emojiResolver.resolve(
         reactionKey.substring(1, reactionKey.length - 1),
       );
@@ -715,7 +728,7 @@ class _ReactionEmoji extends ConsumerWidget {
         // 自サーバーの絵文字は通知に URL が付いてこないため、絵文字一覧を取得し終えるまで
         // 解決できない。その間に絵文字名を出すと、まとめ通知ではアバターの幅で何行にも
         // 折り返して周囲に重なるので、画像の読み込み中と同じ大きさの空白にする。
-        // 取得後も見つからない絵文字（削除済みなど）は、待っても画像が出ないので名前を出す。
+        // 取得後も見つからない絵文字（削除済みなど）は、待っても画像が出ないので代替表示にする。
         final isLoading = ref.watch(
           customEmojisProvider.select((emojis) => emojis.isLoading),
         );
@@ -727,7 +740,24 @@ class _ReactionEmoji extends ConsumerWidget {
     return ReactionImage(
       imageUrl: twemojiUrl(reactionKey),
       size: size,
-      fallback: fallback,
+      fallback: textFallback,
+    );
+  }
+
+  Widget _buildIconFallback(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    // アバターの上に重ねるため、画像の色に紛れないよう背景を敷く。
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colorScheme.surface,
+        shape: BoxShape.circle,
+      ),
+      child: Icon(
+        Icons.emoji_emotions,
+        size: size,
+        color: colorScheme.onSurfaceVariant,
+        semanticLabel: reactionKey,
+      ),
     );
   }
 }
@@ -910,6 +940,7 @@ class _GroupedNotificationTile extends ConsumerWidget {
                                 badge: _ReactionEmoji(
                                   reactionKey: r.reaction,
                                   emojiResolver: emojiResolver,
+                                  iconFallback: true,
                                 ),
                               ),
                           ]
