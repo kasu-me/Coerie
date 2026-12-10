@@ -1,9 +1,11 @@
 import 'package:coerie/data/models/user_model.dart';
 import 'package:coerie/shared/providers/custom_emoji_provider.dart';
+import 'package:coerie/shared/providers/shared_preferences_provider.dart';
 import 'package:coerie/shared/widgets/user_name_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// 名前表示のテスト。
 ///
@@ -41,11 +43,16 @@ void main() {
   });
 
   group('UserNameText', () {
-    Future<void> pump(WidgetTester tester, UserModel user) {
-      return tester.pumpWidget(
+    Future<void> pump(WidgetTester tester, UserModel user) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
         ProviderScope(
           // 実際のプロバイダーはアカウント（Hive）と API に依存するため差し替える
-          overrides: [customEmojiUrlMapProvider.overrideWithValue(const {})],
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            customEmojiUrlMapProvider.overrideWithValue(const {}),
+          ],
           child: MaterialApp(home: Scaffold(body: UserNameText(user))),
         ),
       );
