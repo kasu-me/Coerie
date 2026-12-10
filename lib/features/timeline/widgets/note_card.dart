@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:coerie/core/services/cache_service.dart';
@@ -1251,8 +1252,12 @@ class _ReactionChip extends ConsumerWidget {
     // 本文と違い Unicode 絵文字も同じ倍率で拡大する。チップでは絵文字が主役で、
     // カスタム絵文字と Unicode 絵文字が隣り合うため、片方だけ大きいと不揃いに見える。
     // 件数の数字は倍率に連動させない（チップの横幅が膨らみ、縮小時は読めなくなるため）。
-    final emojiScale = ref.watch(
-      settingsProvider.select((s) => s.customEmojiScale),
+    //
+    // 設定倍率をそのまま掛けず平方根にしているのは、基準サイズが本文の文字より大きく、
+    // チップには本文のような行の広がりの抑制もないため、同じ倍率では大きくなりすぎるから。
+    // 縮小側も同じ式にすることで、最小設定でも絵文字を判別できる大きさが残る。
+    final emojiScale = math.sqrt(
+      ref.watch(settingsProvider.select((s) => s.customEmojiScale)),
     );
 
     final chipWidget = Container(
