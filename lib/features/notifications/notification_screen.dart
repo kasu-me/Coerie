@@ -692,7 +692,7 @@ NoteModel? _previewNoteOf(NotificationModel notification) {
 }
 
 /// リアクション1つぶんの絵文字画像。
-class _ReactionEmoji extends StatelessWidget {
+class _ReactionEmoji extends ConsumerWidget {
   final String reactionKey;
   final EmojiResolver emojiResolver;
 
@@ -704,14 +704,23 @@ class _ReactionEmoji extends StatelessWidget {
   static const double size = 16;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final fallback = Text(reactionKey, style: TextStyle(fontSize: size - 1));
     // :name: 形式のカスタム絵文字を探す
     if (reactionKey.startsWith(':') && reactionKey.endsWith(':')) {
       final imageUrl = emojiResolver.resolve(
         reactionKey.substring(1, reactionKey.length - 1),
       );
-      if (imageUrl == null) return fallback;
+      if (imageUrl == null) {
+        // 自サーバーの絵文字は通知に URL が付いてこないため、絵文字一覧を取得し終えるまで
+        // 解決できない。その間に絵文字名を出すと、まとめ通知ではアバターの幅で何行にも
+        // 折り返して周囲に重なるので、画像の読み込み中と同じ大きさの空白にする。
+        // 取得後も見つからない絵文字（削除済みなど）は、待っても画像が出ないので名前を出す。
+        final isLoading = ref.watch(
+          customEmojisProvider.select((emojis) => emojis.isLoading),
+        );
+        return isLoading ? const SizedBox.square(dimension: size) : fallback;
+      }
       return ReactionImage(imageUrl: imageUrl, size: size, fallback: fallback);
     }
     // Unicode絵文字は Twemoji CDN を使って画像化
