@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -94,6 +95,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final mediaQuery = MediaQuery.of(context);
     final popupBg = theme.colorScheme.surface;
     final popupOn = theme.colorScheme.onSurface;
     final files = widget.files;
@@ -207,22 +209,36 @@ class _ImageViewerScreenState extends State<ImageViewerScreen>
           itemBuilder: (_, i) => GestureDetector(
             onDoubleTapDown: (details) => _doubleTapDetails = details,
             onDoubleTap: () => _handleDoubleTap(i),
-            child: InteractiveViewer(
-              transformationController: _controllers[i],
-              minScale: 0.5,
-              maxScale: 5.0,
-              boundaryMargin: const EdgeInsets.all(48),
-              child: Center(
-                child: CachedNetworkImage(
-                  cacheManager: AppCacheManager(),
-                  imageUrl: files[i].url,
-                  fit: BoxFit.contain,
-                  placeholder: (_, _) =>
-                      const CircularProgressIndicator(color: Colors.white),
-                  errorWidget: (_, _, _) => const Icon(
-                    Icons.broken_image_outlined,
-                    color: Colors.white54,
-                    size: 64,
+            // InteractiveViewer は等倍でも、指の移動量がパンのしきい値を超えると
+            // ジェスチャーを獲得する。素早いスワイプでは最初の移動だけで超えてしまい、
+            // ページ送りが効かなくなる。panEnabled: false でも獲得自体は止まらないため、
+            // 等倍の間はしきい値を無限大にして1本指の操作を PageView に譲る
+            // （ピンチは別のしきい値で判定されるので影響しない）。
+            child: MediaQuery(
+              data: _isZoomed
+                  ? mediaQuery
+                  : mediaQuery.copyWith(
+                      gestureSettings: const DeviceGestureSettings(
+                        touchSlop: double.infinity,
+                      ),
+                    ),
+              // boundaryMargin を付けると、等倍でも余白の分だけ画像が動いてしまう。
+              child: InteractiveViewer(
+                transformationController: _controllers[i],
+                minScale: 1.0,
+                maxScale: 5.0,
+                child: Center(
+                  child: CachedNetworkImage(
+                    cacheManager: AppCacheManager(),
+                    imageUrl: files[i].url,
+                    fit: BoxFit.contain,
+                    placeholder: (_, _) =>
+                        const CircularProgressIndicator(color: Colors.white),
+                    errorWidget: (_, _, _) => const Icon(
+                      Icons.broken_image_outlined,
+                      color: Colors.white54,
+                      size: 64,
+                    ),
                   ),
                 ),
               ),
