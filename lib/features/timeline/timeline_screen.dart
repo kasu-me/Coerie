@@ -5,6 +5,7 @@ import '../../shared/mixins/infinite_scroll_mixin.dart';
 import 'timeline_provider.dart';
 import 'timeline_type_scope.dart';
 import 'widgets/note_card.dart';
+import '../../core/errors/api_error_message.dart';
 import '../../core/streaming/streaming_service.dart';
 import '../../shared/providers/account_provider.dart';
 import '../../shared/widgets/scroll_to_top_fab.dart';
@@ -37,6 +38,10 @@ class _TimelineScreenState extends ConsumerState<TimelineScreen>
   bool _sourceMissing = false;
   bool _checkedSourceExists = false;
 
+  /// 通信エラー等でソースの有無を確認できなかったか。
+  /// true の間は、次にタイムラインの取得が終わった時点で確認し直す。
+  bool _sourceCheckInconclusive = false;
+
   @override
   bool get wantKeepAlive => true;
 
@@ -58,6 +63,7 @@ class _TimelineScreenState extends ConsumerState<TimelineScreen>
         _newNotesCount = 0;
         _checkedSourceExists = false;
         _sourceMissing = false;
+        _sourceCheckInconclusive = false;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _subscribeStream();
@@ -69,28 +75,34 @@ class _TimelineScreenState extends ConsumerState<TimelineScreen>
     final api = ref.read(misskeyApiProvider);
     if (api == null) return;
     final t = widget.timelineType;
+    _sourceCheckInconclusive = false;
+
+    bool? exists;
     try {
       if (t.startsWith('list:')) {
         final id = t.substring(5);
-        final lists = await api.getLists();
-        final exists = lists.any((l) => l.id == id);
-        if (mounted) setState(() => _sourceMissing = !exists);
+        exists = (await api.getLists()).any((l) => l.id == id);
       } else if (t.startsWith('antenna:')) {
         final id = t.substring(8);
-        final ants = await api.getAntennas();
-        final exists = ants.any((a) => a.id == id);
-        if (mounted) setState(() => _sourceMissing = !exists);
+        exists = (await api.getAntennas()).any((a) => a.id == id);
       } else if (t.startsWith('channel:')) {
-        final id = t.substring(8);
-        try {
-          await api.getChannel(id);
-        } catch (_) {
-          if (mounted) setState(() => _sourceMissing = true);
-        }
+        await api.getChannel(t.substring(8));
+        exists = true;
       }
-    } catch (_) {
-      // ignore errors; do not mark as missing on API failures
+    } catch (e) {
+      // 通信エラーまで削除扱いにすると、回線が悪いだけで正常なタブの削除を
+      // 促してしまう。サーバーが存在しないと明言した場合に限る。
+      if (apiErrorCode(e) == 'NO_SUCH_CHANNEL') exists = false;
     }
+
+    // 待っている間に別のソースへ切り替わっていたら、この結果は当てはまらない。
+    if (!mounted || widget.timelineType != t) return;
+    if (exists == null) {
+      _sourceCheckInconclusive = true;
+      return;
+    }
+    final missing = !exists;
+    if (missing != _sourceMissing) setState(() => _sourceMissing = missing);
   }
 
   Future<void> _removeTabFromHome() async {
@@ -242,6 +254,20 @@ class _TimelineScreenState extends ConsumerState<TimelineScreen>
           ref.read(timelineProvider(widget.timelineType).notifier).fetchNew();
         }
       });
+    });
+
+    // 再構築のたびに確認し直すと、失敗が続く間ノートの受信ごとにリクエストが
+    // 飛んでしまうため、タイムラインの取得が終わった時点に限る。
+    ref.listen<TimelineState>(timelineProvider(widget.timelineType), (
+      prev,
+      next,
+    ) {
+      final wasFetching =
+          prev != null && (prev.isLoading || prev.isLoadingMore);
+      final isFetching = next.isLoading || next.isLoadingMore;
+      if (_sourceCheckInconclusive && wasFetching && !isFetching) {
+        _checkSourceExists();
+      }
     });
 
     final state = ref.watch(timelineProvider(widget.timelineType));
