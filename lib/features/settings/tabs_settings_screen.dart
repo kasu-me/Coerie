@@ -82,7 +82,7 @@ class _TabsSettingsScreenState extends ConsumerState<TabsSettingsScreen> {
                         loader: () async =>
                             (await ref
                                     .read(misskeyApiProvider)!
-                                    .getChannelsFollowed())
+                                    .getChannelsFollowed(limit: 100))
                                 .map((c) => (id: c.id, name: c.name))
                                 .toList(),
                         icon: Icons.tv,
@@ -195,11 +195,20 @@ class _TabsSettingsScreenState extends ConsumerState<TabsSettingsScreen> {
                     ),
                   ),
                 ),
-                ...items.map(
-                  (item) => ListTile(
-                    leading: Icon(icon),
-                    title: Text(item.name),
-                    onTap: () => Navigator.pop(ctx, item),
+                // 候補が少ないときはシートを内容の高さに縮めたいので、
+                // Expanded ではなく Flexible + shrinkWrap にしている
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: items.length,
+                    itemBuilder: (_, index) {
+                      final item = items[index];
+                      return ListTile(
+                        leading: Icon(icon),
+                        title: Text(item.name),
+                        onTap: () => Navigator.pop(ctx, item),
+                      );
+                    },
                   ),
                 ),
               ],
