@@ -101,6 +101,12 @@ class NoteModel {
     return true;
   }
 
+  /// このノートをチャンネルの外へリノート・引用できるか。
+  ///
+  /// 外部へのリノートを禁止しているチャンネルのノートは、チャンネル外へ
+  /// リノートしようとするとサーバーに拒否される。
+  bool get canRenoteOutsideChannel => channel?.allowRenoteToExternal ?? true;
+
   static const _sentinel = Object();
 
   NoteModel copyWith({

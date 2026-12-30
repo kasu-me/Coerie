@@ -1442,6 +1442,9 @@ class _ActionBarState extends ConsumerState<_ActionBar> {
     // リクエストが飛ぶため、開く前に1度だけ生成して表示と操作で共有する。
     final meFuture = isOwn ? api?.getMe() : null;
 
+    final channel = widget.note.channel;
+    final canRenote = widget.note.canRenoteBy(activeAccount?.userId);
+
     // ノートURLの構築
     final host = activeAccount?.host ?? '';
     final localNoteUrl = host.isNotEmpty
@@ -1510,31 +1513,30 @@ class _ActionBarState extends ConsumerState<_ActionBar> {
                   await launchUrl(uri, mode: LaunchMode.externalApplication);
                 },
               ),
-              // 引用してリノート（全員）
-              Builder(
-                builder: (ctx) {
-                  final activeAccount = ref.read(activeAccountProvider);
-                  final canRenote = widget.note.canRenoteBy(
-                    activeAccount?.userId,
-                  );
-                  return ListTile(
-                    leading: const Icon(Icons.format_quote),
-                    title: const Text('引用してリノート'),
-                    onTap: canRenote
-                        ? () {
-                            Navigator.pop(sheetCtx);
-                            context.push(
-                              '/compose',
-                              extra: {
-                                'renoteId': widget.note.id,
-                                'renoteToNote': widget.note,
-                              },
-                            );
-                          }
-                        : null,
-                  );
-                },
-              ),
+              // チャンネル内で引用（チャンネルのノートのみ）
+              if (channel != null)
+                ListTile(
+                  leading: const Icon(Icons.format_quote),
+                  title: const Text('チャンネル内で引用'),
+                  onTap: canRenote
+                      ? () {
+                          Navigator.pop(sheetCtx);
+                          _openQuoteCompose(context, channelId: channel.id);
+                        }
+                      : null,
+                ),
+              // 引用してリノート（外部へのリノートを禁止しているチャンネル以外）
+              if (widget.note.canRenoteOutsideChannel)
+                ListTile(
+                  leading: const Icon(Icons.format_quote),
+                  title: const Text('引用してリノート'),
+                  onTap: canRenote
+                      ? () {
+                          Navigator.pop(sheetCtx);
+                          _openQuoteCompose(context);
+                        }
+                      : null,
+                ),
               // 他のアカウントでリノート（複数アカウント登録時のみ）
               if (otherAccounts.isNotEmpty)
                 ListTile(
@@ -1823,6 +1825,17 @@ class _ActionBarState extends ConsumerState<_ActionBar> {
     );
   }
 
+  void _openQuoteCompose(BuildContext context, {String? channelId}) {
+    context.push(
+      '/compose',
+      extra: {
+        'renoteId': widget.note.id,
+        'renoteToNote': widget.note,
+        'channelId': channelId,
+      },
+    );
+  }
+
   Future<void> _renoteWithOtherAccount(
     BuildContext context,
     List<AccountModel> accounts,
@@ -1849,16 +1862,21 @@ class _ActionBarState extends ConsumerState<_ActionBar> {
     final api = ref.read(misskeyApiProvider);
     if (api == null || _isRenoting) return;
 
-    final renoteVisibility = await confirmRenote(
+    final options = await confirmRenote(
       context,
       ref,
+      note: widget.note,
       accountId: ref.read(activeAccountProvider)?.id ?? '',
     );
-    if (!mounted || renoteVisibility == null) return;
+    if (!mounted || options == null) return;
 
     setState(() => _isRenoting = true);
     try {
-      await api.renote(widget.note.id, visibility: renoteVisibility);
+      await api.renote(
+        widget.note.id,
+        visibility: options.visibility,
+        channelId: options.channelId,
+      );
       if (mounted) {
         ScaffoldMessenger.of(
           context,

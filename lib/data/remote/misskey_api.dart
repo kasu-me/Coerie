@@ -437,9 +437,13 @@ class MisskeyApi {
 
   // ---- リノート ----
 
+  /// [channelId] を省略するとチャンネル外へのリノートになる。チャンネルのノートでも
+  /// サーバーは元のチャンネルを補わない（返信と異なる）ため、チャンネル内に
+  /// リノートする場合は必ず渡すこと。
   Future<NoteModel> renote(
     String noteId, {
     String visibility = 'public',
+    String? channelId,
   }) async {
     return _postOne(
       'notes/create',
@@ -447,7 +451,7 @@ class MisskeyApi {
         j['createdNote'] as Map<String, dynamic>,
         host: host,
       ),
-      {'renoteId': noteId, 'visibility': visibility},
+      {'renoteId': noteId, 'visibility': visibility, 'channelId': ?channelId},
     );
   }
 

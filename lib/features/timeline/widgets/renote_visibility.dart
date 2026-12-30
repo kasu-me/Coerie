@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../data/models/note_model.dart';
 import '../../../shared/providers/account_visibility_provider.dart';
 import '../../../shared/providers/settings_provider.dart';
 import '../../../shared/utils/visibility_utils.dart';
@@ -82,43 +83,81 @@ class RenoteVisibilitySelector extends StatelessWidget {
   }
 }
 
-/// リノートの確認ダイアログを表示し、選ばれた公開範囲を返す。キャンセル時は null。
+/// リノートの公開範囲とリノート先。[channelId] が null ならチャンネル外へのリノート。
+typedef RenoteOptions = ({String visibility, String? channelId});
+
+/// [note] のリノートの確認ダイアログを表示し、選ばれた内容を返す。キャンセル時は null。
+///
+/// チャンネルのノートでは、チャンネル内・外のどちらへリノートするかも選ばせる。
+/// 既定をチャンネル内にしているのは、外部へのリノートを禁止しているチャンネルでも
+/// 必ず選べる側であり、チャンネル内の話題を意図せず外へ広めないため。
 ///
 /// 汎用の confirmAction に公開範囲の引数を足さず専用にしているのは、
 /// 他の確認ダイアログには無関係な選択 UI の分岐を持ち込まないため。
 /// 設定「破壊的操作の前に確認する」がオフの場合は confirmAction と同様にダイアログを出さず、
-/// 既定の公開範囲を即座に返す。
-Future<String?> confirmRenote(
+/// 既定の内容を即座に返す。
+Future<RenoteOptions?> confirmRenote(
   BuildContext context,
   WidgetRef ref, {
+  required NoteModel note,
   required String accountId,
 }) async {
-  final initial = defaultRenoteVisibility(ref, accountId);
-  if (!ref.read(settingsProvider).confirmDestructive) return initial;
+  final initialVisibility = defaultRenoteVisibility(ref, accountId);
+  if (!ref.read(settingsProvider).confirmDestructive) {
+    return _renoteOptions(
+      note,
+      inChannel: note.channel != null,
+      visibility: initialVisibility,
+    );
+  }
   if (!context.mounted) return null;
 
-  return showDialog<String>(
+  return showDialog<RenoteOptions>(
     context: context,
-    builder: (_) => _RenoteConfirmDialog(initial: initial),
+    builder: (_) =>
+        _RenoteConfirmDialog(note: note, initialVisibility: initialVisibility),
   );
 }
 
-class _RenoteConfirmDialog extends StatefulWidget {
-  final String initial;
+/// チャンネル内への投稿はサーバーが公開範囲を強制的に「全体」にするため、
+/// [visibility] によらず「全体」とする。
+RenoteOptions _renoteOptions(
+  NoteModel note, {
+  required bool inChannel,
+  required String visibility,
+}) => inChannel
+    ? (visibility: AppConstants.visibilityPublic, channelId: note.channel?.id)
+    : (visibility: visibility, channelId: null);
 
-  const _RenoteConfirmDialog({required this.initial});
+class _RenoteConfirmDialog extends StatefulWidget {
+  final NoteModel note;
+  final String initialVisibility;
+
+  const _RenoteConfirmDialog({
+    required this.note,
+    required this.initialVisibility,
+  });
 
   @override
   State<_RenoteConfirmDialog> createState() => _RenoteConfirmDialogState();
 }
 
 class _RenoteConfirmDialogState extends State<_RenoteConfirmDialog> {
-  late String _visibility = widget.initial;
+  late String _visibility = widget.initialVisibility;
+  late bool _inChannel = widget.note.channel != null;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final channel = widget.note.channel;
+    final options = _renoteOptions(
+      widget.note,
+      inChannel: _inChannel,
+      visibility: _visibility,
+    );
     return AlertDialog(
+      // リノート先の選択が加わると、文字サイズを大きくした小さい端末では収まらない。
+      scrollable: true,
       // 既定の左右余白 40 では幅 360dp 程度の端末で公開範囲のラベルが縮小されるため狭める。
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       title: const Text('リノート'),
@@ -127,12 +166,51 @@ class _RenoteConfirmDialogState extends State<_RenoteConfirmDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text('このノートをリノートしますか？'),
+          if (channel != null) ...[
+            const SizedBox(height: 16),
+            Text('リノート先', style: theme.textTheme.labelLarge),
+            const SizedBox(height: 8),
+            SegmentedButton<bool>(
+              segments: [
+                const ButtonSegment(
+                  value: true,
+                  icon: Icon(Icons.tag),
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('チャンネル内'),
+                  ),
+                ),
+                ButtonSegment(
+                  value: false,
+                  icon: const Icon(Icons.open_in_new),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('チャンネル外'),
+                  ),
+                  enabled: widget.note.canRenoteOutsideChannel,
+                ),
+              ],
+              selected: {_inChannel},
+              showSelectedIcon: false,
+              onSelectionChanged: (s) => setState(() => _inChannel = s.first),
+            ),
+            if (!widget.note.canRenoteOutsideChannel)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'このチャンネルは外部へのリノートを許可していません',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+          ],
           const SizedBox(height: 16),
           Text('公開範囲', style: theme.textTheme.labelLarge),
           const SizedBox(height: 8),
           RenoteVisibilitySelector(
-            value: _visibility,
-            onChanged: (v) => setState(() => _visibility = v),
+            value: options.visibility,
+            onChanged: _inChannel
+                ? null
+                : (v) => setState(() => _visibility = v),
           ),
         ],
       ),
@@ -142,7 +220,7 @@ class _RenoteConfirmDialogState extends State<_RenoteConfirmDialog> {
           child: const Text('キャンセル'),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(context, _visibility),
+          onPressed: () => Navigator.pop(context, options),
           child: const Text('リノート'),
         ),
       ],

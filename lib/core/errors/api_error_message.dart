@@ -58,6 +58,9 @@ const Map<String, String> _messageByCode = {
   // ノート・ユーザー
   'NO_SUCH_NOTE': 'ノートが見つかりませんでした',
   'NO_SUCH_USER': 'ユーザーが見つかりませんでした',
+  // アーカイブ済みのチャンネルへ投稿・リノートした場合もこのコードになる。
+  'NO_SUCH_CHANNEL': 'チャンネルが見つからないか、アーカイブされています',
+  'CANNOT_RENOTE_OUTSIDE_OF_CHANNEL': 'このチャンネルのノートはチャンネル外へリノートできません',
   'YOU_HAVE_BEEN_BLOCKED': '相手にブロックされているため操作できません',
 
   // ページ
